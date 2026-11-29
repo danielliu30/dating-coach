@@ -36,8 +36,12 @@ test.describe('persisted session', () => {
     await expect(page.getByRole('tab', { name: /Coaches/ })).toBeVisible({ timeout: 30_000 });
     await expect(sessionEndedNotice(page)).toHaveCount(0);
     const renewed = await storedSession(page);
-    // Compared as a boolean so a failure never prints token material.
-    expect(renewed.refresh_token !== stored.refresh_token).toBe(true);
+    // Compared as a boolean so a failure never prints token material. On web
+    // the refresh token lives in an httpOnly cookie, not the stored blob.
+    expect(renewed.token !== stored.token).toBe(true);
+    expect(renewed.refresh_token).toBeUndefined();
+    const cookies = await ctx.cookies();
+    expect(cookies.some((c) => c.name === 'refresh_token' && c.httpOnly)).toBe(true);
     expect(Date.parse(renewed.expires_at)).toBeGreaterThan(Date.now());
     expect(await dbCount(`select count(*) from refresh_tokens where user_id = '${userID}'`)).toBe(rows + 1);
     await ctx.close();
