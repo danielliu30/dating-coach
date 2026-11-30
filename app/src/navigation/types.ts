@@ -22,6 +22,7 @@ export type AnalysisStackParams = {
   Photos: undefined;
   History: undefined;
   Result: { analysisID: string; conversationID: string };
+  PhotoResult: { imageAnalysisID: string };
 };
 
 export type CoachStackParams = {
