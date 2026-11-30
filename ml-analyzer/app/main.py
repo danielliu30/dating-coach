@@ -12,6 +12,8 @@ from .embedding import embed_texts
 from .schemas import (
     AnalyzeRequest,
     AnalyzeResponse,
+    ChatTranscribeRequest,
+    ChatTranscribeResponse,
     EmbedRequest,
     EmbedResponse,
     ImageAnalyzeRequest,
@@ -21,7 +23,7 @@ from .schemas import (
     ReviewSummaryRequest,
     ReviewSummaryResponse,
 )
-from .scoring import build_image_scorer, build_review_summarizer, build_scorer
+from .scoring import build_image_scorer, build_review_summarizer, build_scorer, build_transcriber
 from .scoring.base import compute_referral
 from .scoring.heuristic import HeuristicScorer
 from .scoring.profile_evidence import extract_profile_evidence
@@ -33,6 +35,7 @@ settings = get_settings()
 scorer = build_scorer(settings)
 image_scorer = build_image_scorer(settings)
 review_summarizer = build_review_summarizer(settings)
+transcriber = build_transcriber(settings)
 
 app = FastAPI(
     title="dating-coach ml-analyzer",
@@ -51,6 +54,8 @@ async def healthz() -> dict[str, str]:
         "active_image_backend": type(image_scorer).__name__,
         "image_model_version": image_scorer.version,
         "review_model_version": review_summarizer.version,
+        "active_transcribe_backend": type(transcriber).__name__,
+        "transcribe_model_version": transcriber.version,
         "embeddings_configured": str(settings.embeddings_configured).lower(),
         "embedding_model": settings.embedding_model,
     }
@@ -107,6 +112,12 @@ async def embed(request: EmbedRequest) -> EmbedResponse:
 async def analyze_images(request: ImageAnalyzeRequest) -> ImageAnalyzeResponse:
     """Assess profile photos: per-image clarity and whether the customer is the focal point, plus overall hints."""
     return await image_scorer.analyze(request)
+
+
+@app.post("/transcribe/chat", response_model=ChatTranscribeResponse)
+async def transcribe_chat(request: ChatTranscribeRequest) -> ChatTranscribeResponse:
+    """Read dating-app chat screenshots back into transcript messages for the customer to review before analysis."""
+    return await transcriber.transcribe(request)
 
 
 @app.post("/summarize/reviews", response_model=ReviewSummaryResponse)
