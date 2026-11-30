@@ -87,6 +87,47 @@ func TestLabelStoresAppOutcomeWithEmptySegments(t *testing.T) {
 	}
 }
 
+// TestMessagesReturnsStoredTranscriptInOrder covers the view-original read:
+// the owner's transcript comes back position-ordered, other users are refused.
+func TestMessagesReturnsStoredTranscriptInOrder(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	svc := NewService(pool, db.New(pool), nil)
+	userID, conversationID := insertConversation(t, pool)
+
+	for i, body := range []string{"hey", "hi!", "how was your weekend"} {
+		if _, err := pool.Exec(ctx,
+			`INSERT INTO messages (conversation_id, position, sender, body) VALUES ($1, $2, $3, $4)`,
+			conversationID, i, []string{"self", "match", "self"}[i], body); err != nil {
+			t.Fatalf("insert message %d: %v", i, err)
+		}
+	}
+
+	messages, err := svc.Messages(ctx, conversationID, userID)
+	if err != nil {
+		t.Fatalf("Messages: %v", err)
+	}
+	if len(messages) != 3 {
+		t.Fatalf("Messages returned %d rows, want 3", len(messages))
+	}
+	for i, want := range []string{"hey", "hi!", "how was your weekend"} {
+		if messages[i].Body != want || messages[i].Position != int32(i) {
+			t.Errorf("message %d = (%d, %q), want (%d, %q)", i, messages[i].Position, messages[i].Body, i, want)
+		}
+	}
+	if messages[0].Sender != "self" || messages[1].Sender != "match" {
+		t.Errorf("senders = %q, %q, want self, match", messages[0].Sender, messages[1].Sender)
+	}
+
+	otherUser, _ := insertConversation(t, pool)
+	if _, err := svc.Messages(ctx, conversationID, otherUser); !errors.Is(err, ErrForbidden) {
+		t.Errorf("Messages(other user) error = %v, want ErrForbidden", err)
+	}
+	if _, err := svc.Messages(ctx, uuid.New(), userID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Messages(unknown) error = %v, want ErrNotFound", err)
+	}
+}
+
 func TestSubmitRejectsOversizedTranscript(t *testing.T) {
 	// Validation runs before any store access, so a dependency-free Service
 	// exercises the hard cap: 38 x maxMessageLength exceeds maxTranscriptLength
