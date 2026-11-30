@@ -307,4 +307,12 @@ export interface SubmitMessage {
   sent_at?: string;
 }
 
+/** Response of POST /analysis/transcribe: chat bubbles read off screenshots. */
+export interface ChatTranscribeResult {
+  model_version: string;
+  messages: SubmitMessage[];
+  note?: string | null;
+  warning?: string | null;
+}
+
 export type Outcome = 'ghosted' | 'kept_talking' | 'number_exchanged' | 'date_set';

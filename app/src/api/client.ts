@@ -9,6 +9,7 @@ import type {
   Coach,
   CoachReview,
   CoachingConfig,
+  ChatTranscribeResult,
   CoachingSession,
   Conversation,
   DatingPhase,
@@ -509,6 +510,11 @@ export class ApiClient {
   /** Synchronous photo feedback; the analyzer stores nothing. */
   analyzeImages(input: { images: AnalysisImageInput[]; preferences?: string }) {
     return this.request<ImageAnalysisResult>('POST', '/analysis/images', input);
+  }
+
+  /** Reads chat screenshots back into transcript messages; nothing is stored. */
+  transcribeChat(input: { images: AnalysisImageInput[]; platform?: string }) {
+    return this.request<ChatTranscribeResult>('POST', '/analysis/transcribe', input);
   }
 
   latestResult(conversationID: string) {

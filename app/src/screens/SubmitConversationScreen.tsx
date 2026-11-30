@@ -1,10 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { api } from '../api/client';
 import type { SubmitMessage } from '../api/types';
+import { MAX_ANALYSIS_IMAGES, assetToImageInput } from '../images';
 import { IconDisc, PageHeader, SectionHeader, StatRow, StatTile } from '../components/kit';
 import { Button, Field, Screen } from '../components/ui';
 import type { AnalysisStackParams } from '../navigation/types';
@@ -60,7 +62,9 @@ export default function SubmitConversationScreen({
   const [matchName, setMatchName] = useState('');
   const [raw, setRaw] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [importing, setImporting] = useState(false);
 
   const parsed = useMemo(() => parseTranscript(raw), [raw]);
 
@@ -87,6 +91,41 @@ export default function SubmitConversationScreen({
       setError(err instanceof Error ? err.message : 'could not submit conversation');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const importScreenshot = async () => {
+    const picked = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsMultipleSelection: true,
+      base64: true,
+      quality: 0.9,
+    });
+    if (picked.canceled) return;
+    const images = picked.assets
+      .map(assetToImageInput)
+      .filter((i): i is NonNullable<typeof i> => i !== null)
+      .slice(0, MAX_ANALYSIS_IMAGES);
+    if (images.length === 0) {
+      setError('No readable images found.');
+      return;
+    }
+    setImporting(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const out = await api.transcribeChat({ images, platform: platform.trim() || undefined });
+      if (out.messages.length === 0) {
+        setNotice(out.warning ?? out.note ?? 'No messages could be read — try a clearer screenshot.');
+        return;
+      }
+      const text = out.messages.map((m) => `${m.sender === 'self' ? 'me' : 'them'}: ${m.body}`).join('\n');
+      setRaw((prev) => (prev.trim() ? `${prev.replace(/\n+$/, '')}\n\n${text}` : text));
+      if (out.warning) setNotice(out.warning);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'could not read screenshots');
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -145,8 +184,15 @@ export default function SubmitConversationScreen({
             </Text>
           </View>
         ) : null}
+        {notice ? (
+          <View style={styles.warn}>
+            <Ionicons name="alert-circle-outline" size={16} color={colors.neutral} />
+            <Text style={[type.caption, { color: colors.neutral, flex: 1 }]}>{notice}</Text>
+          </View>
+        ) : null}
         {error ? <Text style={shared.error}>{error}</Text> : null}
         <Button label="Get feedback" icon="sparkles-outline" onPress={submit} loading={busy} />
+        <Button label="Import from screenshot" icon="image-outline" variant="secondary" onPress={importScreenshot} loading={importing} />
         <Button label="Use the example" icon="document-text-outline" variant="secondary" onPress={() => setRaw(SAMPLE)} />
       </View>
       <View style={styles.history}>
