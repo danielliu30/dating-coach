@@ -34,6 +34,7 @@ from ..schemas import (
     UserProfile,
     profile_label,
 )
+from .base import Scorer, UNTRUSTED_NOTE, align_segments, chunk, clamp, compute_trajectory, transcript, update_reps, untrusted, untrusted_block
 from .base import Scorer, UNTRUSTED_NOTE, align_segments, chunk, clamp, compute_trajectory, transcript, untrusted, untrusted_block
 from .heuristic import HeuristicScorer, review_self_messages
 
@@ -303,6 +304,8 @@ class LLMScorer(Scorer):
                 goal_scores=goal_scores,
                 trajectory=compute_trajectory(
                     prior_state.open_patterns if prior_state else [], patterns),
+                reps=update_reps(
+                    prior_state.open_reps if prior_state else [], patterns),
             ),
         )
 
