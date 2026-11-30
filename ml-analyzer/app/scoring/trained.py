@@ -119,12 +119,14 @@ class TrainedScorer(Scorer):
 
         self_scores = [s.engagement_score for s, (_, _, _, r) in zip(segments, windows) if r]
         reciprocity = reciprocity_patterns(request.messages)
+        probes = reflection_questions(reviews, reciprocity, request.preferences, request.profile)
         overall = Overall(
             engagement_score=clamp(statistics.fmean(self_scores)) if self_scores else 0.5,
             summary=_summary(reviews, request.preferences),
             strengths=_strengths(reviews),
             improvements=_improvements(reviews),
-            reflection_questions=reflection_questions(reviews, reciprocity, request.preferences, request.profile),
+            reflection_questions=[p.text for p in probes],
+            probes=probes,
             patterns=conversation_patterns(request.messages),
         )
 

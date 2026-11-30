@@ -25,13 +25,13 @@ def test_profile_reflection_questions_name_the_customers_own_phases() -> None:
     """Working-on and strong phases each add one inward question naming at most two phases by label."""
     assert profile_reflection_questions(None) == []
     assert profile_reflection_questions(UserProfile(dating_styles=["hinge"], bio="Climber")) == []
-    assert profile_reflection_questions(PROFILE) == [
+    assert [p.text for p in profile_reflection_questions(PROFILE)] == [
         "You told us you are working on building rapport and asking them out. "
         "Looking at your own messages here, how do you feel that part went, and how did it feel to you?",
         "You count flirting among your strengths. "
         "Did this conversation feel like you at your best there, or did something get in the way for you?",
     ]
-    assert profile_reflection_questions(UserProfile(phases_working_on=["slow_burn", "flirting"]))[0].startswith(
+    assert profile_reflection_questions(UserProfile(phases_working_on=["slow_burn", "flirting"]))[0].text.startswith(
         "You told us you are working on flirting."
     )
 
@@ -47,10 +47,10 @@ def test_profile_reflection_questions_pass_the_agency_gate_for_every_phase(phase
     """Every phase label yields questions that end in "?" and never draft, prescribe or read the match's mind."""
     questions = profile_reflection_questions(UserProfile(phases_strong=[phase], phases_working_on=[phase]))
     assert len(questions) == 2
-    enforce_agency(questions)
+    enforce_agency([q.text for q in questions])
     for question in questions:
-        assert question.endswith("?")
-        assert "you should" not in question.lower() and "they" not in question.lower()
+        assert question.text.endswith("?")
+        assert "you should" not in question.text.lower() and "they" not in question.text.lower()
 
 
 def test_heuristic_appends_profile_questions_and_never_echoes_free_text() -> None:
@@ -60,9 +60,11 @@ def test_heuristic_appends_profile_questions_and_never_echoes_free_text() -> Non
     base = asyncio.run(HeuristicScorer(segment_size=2).analyze(plain))
     tailored = asyncio.run(HeuristicScorer(segment_size=2).analyze(with_profile))
 
-    assert tailored.overall.reflection_questions == base.overall.reflection_questions + profile_reflection_questions(PROFILE)
-    assert tailored.model_dump(exclude={"overall": {"reflection_questions"}}) == base.model_dump(
-        exclude={"overall": {"reflection_questions"}}
+    assert tailored.overall.reflection_questions == base.overall.reflection_questions + [
+        p.text for p in profile_reflection_questions(PROFILE)
+    ]
+    assert tailored.model_dump(exclude={"overall": {"reflection_questions", "probes"}}) == base.model_dump(
+        exclude={"overall": {"reflection_questions", "probes"}}
     )
     rendered = str(tailored.model_dump())
     assert "climbs" not in rendered and "text back" not in rendered and "Green flags" not in rendered
@@ -90,4 +92,6 @@ def test_trained_scorer_passes_profile_questions_through_its_agency_gate(monkeyp
     response = asyncio.run(scorer.analyze(AnalyzeRequest(conversation_id="profile-2", messages=MESSAGES, profile=PROFILE)))
 
     assert response.model_version == scorer.version
-    assert response.overall.reflection_questions[-2:] == profile_reflection_questions(PROFILE)
+    assert response.overall.reflection_questions[-2:] == [
+        p.text for p in profile_reflection_questions(PROFILE)
+    ]

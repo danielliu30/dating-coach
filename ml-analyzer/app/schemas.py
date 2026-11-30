@@ -282,6 +282,29 @@ class ProfileEvidence(BaseModel):
         return self
 
 
+ProbeKind = Literal["pattern-probe", "want-check", "before-you-send", "feeling-surface"]
+
+
+class Probe(BaseModel):
+    """A typed open-ended coaching question, anchored to the client's own messages.
+
+    ``kind`` says what thinking the question provokes; ``anchor_positions`` cites
+    the client messages it grew from (0-based, like ``Message.position``). The
+    text is a question, never a drafted reply - ``enforce_agency`` checks that
+    on generative backends and the heuristic's are authored that way.
+    """
+
+    kind: ProbeKind
+    text: str = Field(min_length=1, max_length=500)
+    anchor_positions: List[int] = Field(default_factory=list, max_length=6)
+
+    @model_validator(mode="after")
+    def _ordered_positions(self) -> "Probe":
+        if self.anchor_positions != sorted(set(self.anchor_positions)) or any(
+            p < 0 for p in self.anchor_positions
+        ):
+            raise ValueError("positions must be distinct, non-negative and ordered")
+        return self
 ReferralReason = Literal[
     "beyond_text_feedback",
     "repeated_ignored_constraint",
@@ -330,6 +353,11 @@ class Overall(BaseModel):
     reflection_questions: List[str] = Field(
         default_factory=list,
         description="Open questions that prompt the customer to self-diagnose; never a drafted reply",
+    )
+    probes: List[Probe] = Field(
+        default_factory=list,
+        max_length=8,
+        description="Typed open-ended coaching questions; the structured successor to reflection_questions, kept in parallel until clients migrate",
     )
     goal_scores: List[GoalScore] = Field(
         default_factory=list,
