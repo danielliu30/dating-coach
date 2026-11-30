@@ -307,6 +307,27 @@ export interface SubmitMessage {
   sent_at?: string;
 }
 
+/** Response of POST /analysis/images and GET /analysis/images/{id}: the stored run. */
+export interface ImageAnalysisDetail {
+  id: string;
+  created_at: string;
+  preferences: string;
+  model_version: string;
+  /** The uploaded image refs, so the originals can be shown again. */
+  images: AnalysisImageInput[];
+  result: ImageAnalysisResult;
+}
+
+/** List row of GET /analysis/images: enough to recognise a run, no payloads. */
+export interface ImageAnalysisSummary {
+  id: string;
+  created_at: string;
+  preferences: string;
+  image_count: number;
+  summary: string;
+  model_version: string;
+}
+
 /** Response of POST /analysis/transcribe: chat bubbles read off screenshots. */
 export interface ChatTranscribeResult {
   model_version: string;

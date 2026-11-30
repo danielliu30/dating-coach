@@ -25,7 +25,7 @@ const asset = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const result = {
+const verdict = {
   model_version: 'img-v1',
   images: [
     {
@@ -38,6 +38,16 @@ const result = {
     },
   ],
   overall: { summary: 'A solid set.', strengths: ['Good light'], improvements: ['Crop tighter'] },
+};
+
+// POST /analysis/images returns the stored detail; the screen reads .result.
+const result = {
+  id: 'ia1',
+  created_at: '2030-01-01T00:00:00Z',
+  preferences: '',
+  model_version: 'img-v1',
+  images: [{ base64: 'aGVsbG8=', media_type: 'image/jpeg' }],
+  result: verdict,
 };
 
 describe('PhotoFeedbackScreen', () => {

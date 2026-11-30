@@ -14,7 +14,8 @@ import type {
   Conversation,
   DatingPhase,
   DatingProfileInput,
-  ImageAnalysisResult,
+  ImageAnalysisDetail,
+  ImageAnalysisSummary,
   Outcome,
   Profile,
   ProfileScore,
@@ -507,9 +508,22 @@ export class ApiClient {
     return this.request<ProfileScore>('GET', '/analysis/profile-score', undefined, false, undefined, signal);
   }
 
-  /** Synchronous photo feedback; the analyzer stores nothing. */
+  /** Synchronous photo feedback; the run is stored and returned as a detail. */
   analyzeImages(input: { images: AnalysisImageInput[]; preferences?: string }) {
-    return this.request<ImageAnalysisResult>('POST', '/analysis/images', input);
+    return this.request<ImageAnalysisDetail>('POST', '/analysis/images', input);
+  }
+
+  /** The caller's stored photo analyses, newest first, without image payloads. */
+  async imageAnalyses(): Promise<ImageAnalysisSummary[]> {
+    const { analyses } = await this.request<{ analyses: ImageAnalysisSummary[] | null }>(
+      'GET',
+      '/analysis/images',
+    );
+    return analyses ?? [];
+  }
+
+  imageAnalysis(imageAnalysisID: string) {
+    return this.request<ImageAnalysisDetail>('GET', `/analysis/images/${imageAnalysisID}`);
   }
 
   /** Reads chat screenshots back into transcript messages; nothing is stored. */
