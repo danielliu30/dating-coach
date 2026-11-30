@@ -121,7 +121,7 @@ export default function AnalysisHistoryScreen({
                 onPress={() => navigation.navigate('PhotoResult', { imageAnalysisID: item.id })}
                 leading={<IconDisc icon="images-outline" hue="sun" size={48} />}
                 title={item.summary || `${item.image_count} photo${item.image_count === 1 ? '' : 's'}`}
-                subtitle={item.preferences || 'Photo feedback'}
+                subtitle={item.preferences || 'Saved photo set'}
               >
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
                   <MetaRow icon="images-outline" text={`${item.image_count} photo${item.image_count === 1 ? '' : 's'}`} />
