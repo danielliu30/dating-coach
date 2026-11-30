@@ -5,12 +5,14 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/danielliu30/dating-coach/backend/internal/analysis"
 	"github.com/danielliu30/dating-coach/backend/internal/auth"
@@ -19,6 +21,7 @@ import (
 	"github.com/danielliu30/dating-coach/backend/internal/config"
 	"github.com/danielliu30/dating-coach/backend/internal/httpx"
 	"github.com/danielliu30/dating-coach/backend/internal/payments"
+	"github.com/danielliu30/dating-coach/backend/internal/store/db"
 )
 
 func TestRouterSecurityHeaders(t *testing.T) {
@@ -145,11 +148,16 @@ func TestRouterDoesNotTrustForwardedHeadersByDefault(t *testing.T) {
 // that reaches a handler fails loudly instead of returning a plausible status.
 func testRouter(t *testing.T, issuer *auth.TokenIssuer) http.Handler {
 	t.Helper()
-
-	hub := chat.NewHub(nil)
 	analysisHandler := analysis.NewHandler(analysis.NewService(nil, nil, nil), false)
 	analysisHandler.SetImages(stubImageAnalyzer{})
 	analysisHandler.SetTranscriber(stubTranscriber{})
+	return testRouterWithAnalysis(t, issuer, analysisHandler)
+}
+
+func testRouterWithAnalysis(t *testing.T, issuer *auth.TokenIssuer, analysisHandler *analysis.Handler) http.Handler {
+	t.Helper()
+
+	hub := chat.NewHub(nil)
 	return newRouter(
 		&config.Config{Env: "test", CORSOrigins: []string{"*"}},
 		auth.Middleware(issuer, nil, nil),
@@ -295,11 +303,36 @@ func (stubTranscriber) TranscribeChat(_ context.Context, in analysis.MLTranscrib
 }
 
 // TestImagesRouteMounted pins /api/v1/analysis/images: authenticated, reaches
-// the analyzer seam, and a verify-scoped token is rejected like every private route.
+// the analyzer seam, persists the run, and a verify-scoped token is rejected
+// like every private route. POST now writes image_analyses, so the happy path
+// needs a real database; skipped without TEST_DATABASE_URL.
 func TestImagesRouteMounted(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect postgres: %v", err)
+	}
+	t.Cleanup(pool.Close)
+
+	var userID uuid.UUID
+	if err := pool.QueryRow(ctx,
+		`INSERT INTO users (email, password_hash, display_name) VALUES ($1, 'hash', 'router') RETURNING id`,
+		uuid.NewString()+"@example.test").Scan(&userID); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), "DELETE FROM users WHERE id = $1", userID)
+	})
+
 	issuer := auth.NewTokenIssuer("test-secret")
-	router := testRouter(t, issuer)
-	sessionToken, _, err := issuer.Issue(uuid.New(), "user@example.com", auth.RoleUser, auth.ScopeSession, time.Hour)
+	analysisHandler := analysis.NewHandler(analysis.NewService(pool, db.New(pool), nil), false)
+	analysisHandler.SetImages(stubImageAnalyzer{})
+	router := testRouterWithAnalysis(t, issuer, analysisHandler)
+	sessionToken, _, err := issuer.Issue(userID, "user@example.com", auth.RoleUser, auth.ScopeSession, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -311,6 +344,9 @@ func TestImagesRouteMounted(t *testing.T) {
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "image-heuristic-v1") {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"id"`) {
+		t.Fatalf("persisted run missing id: %s", rec.Body.String())
 	}
 
 	rec = httptest.NewRecorder()

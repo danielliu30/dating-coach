@@ -40,6 +40,8 @@ func (h *Handler) Routes() http.Handler {
 	if h.images != nil {
 		r.Post("/images", h.postImages)
 	}
+	r.Get("/images", h.listImages)
+	r.Get("/images/{imageAnalysisID}", h.getImage)
 	if h.transcriber != nil {
 		r.Post("/transcribe", h.postTranscribe)
 	}

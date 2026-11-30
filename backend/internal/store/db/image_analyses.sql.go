@@ -70,7 +70,7 @@ func (q *Queries) GetImageAnalysis(ctx context.Context, id uuid.UUID) (ImageAnal
 const listImageAnalysesForUser = `-- name: ListImageAnalysesForUser :many
 SELECT id, user_id, preferences, model_version, created_at,
        jsonb_array_length(images) AS image_count,
-       coalesce((result->'overall'->>'summary')::text, '') AS summary
+       coalesce(result #>> '{overall,summary}', '')::text AS summary
 FROM image_analyses
 WHERE user_id = $1
 ORDER BY created_at DESC
@@ -84,13 +84,13 @@ type ListImageAnalysesForUserParams struct {
 }
 
 type ListImageAnalysesForUserRow struct {
-	ID           uuid.UUID   `json:"id"`
-	UserID       uuid.UUID   `json:"user_id"`
-	Preferences  string      `json:"preferences"`
-	ModelVersion string      `json:"model_version"`
-	CreatedAt    time.Time   `json:"created_at"`
-	ImageCount   int32       `json:"image_count"`
-	Summary      interface{} `json:"summary"`
+	ID           uuid.UUID `json:"id"`
+	UserID       uuid.UUID `json:"user_id"`
+	Preferences  string    `json:"preferences"`
+	ModelVersion string    `json:"model_version"`
+	CreatedAt    time.Time `json:"created_at"`
+	ImageCount   int32     `json:"image_count"`
+	Summary      string    `json:"summary"`
 }
 
 func (q *Queries) ListImageAnalysesForUser(ctx context.Context, arg ListImageAnalysesForUserParams) ([]ListImageAnalysesForUserRow, error) {
