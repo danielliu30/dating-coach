@@ -19,6 +19,7 @@ jest.mock('../api/client', () => ({
     analysisResult: jest.fn(),
     reanalyzeConversation: jest.fn(),
     labelConversation: jest.fn(),
+    conversationMessages: jest.fn(),
   },
 }));
 jest.mock('../config', () => ({ PROFILE_SCORE_UI_ENABLED: true }));
@@ -146,6 +147,10 @@ describe('AnalysisResultScreen', () => {
     render(<AnalysisResultScreen {...props} />);
     await flush();
 
+    // Goal scores sit behind the collapsed "More takeaways" section.
+    fireEvent.press(screen.getByLabelText('More takeaways'));
+    await flush();
+
     expect(screen.getByText('Your goals')).toBeTruthy();
     expect(screen.getByText('Agency')).toBeTruthy();
     expect(screen.getByText('40%')).toBeTruthy();
@@ -166,6 +171,9 @@ describe('AnalysisResultScreen', () => {
       }),
     );
     render(<AnalysisResultScreen {...props} />);
+    await flush();
+
+    fireEvent.press(screen.getByLabelText('More takeaways'));
     await flush();
 
     expect(screen.getByText('A pattern we noticed')).toBeTruthy();
@@ -272,5 +280,45 @@ describe('AnalysisResultScreen', () => {
     await flush();
     expect(mocked.labelConversation).toHaveBeenLastCalledWith('conv1', { outcome: 'date_set', reply_received: true, consented: true });
     expect(screen.getByText('label failed')).toBeTruthy();
+  });
+
+  it('keeps the transcript collapsed until asked, then loads and shows it', async () => {
+    mocked.analysisResult.mockResolvedValue(resultFixture());
+    mocked.conversationMessages.mockResolvedValue([
+      { position: 0, sender: 'self', body: 'hey, how was your weekend?', sent_at: '2030-01-01T00:00:00Z' },
+      { position: 1, sender: 'match', body: 'pretty good! yours?', sent_at: '2030-01-01T00:01:00Z' },
+    ]);
+    render(<AnalysisResultScreen {...props} />);
+    await flush();
+
+    expect(mocked.conversationMessages).not.toHaveBeenCalled();
+    expect(screen.queryByText('hey, how was your weekend?')).toBeNull();
+
+    fireEvent.press(screen.getByLabelText('Original transcript'));
+    await flush();
+
+    expect(mocked.conversationMessages).toHaveBeenCalledWith('conv1');
+    expect(screen.getByText('hey, how was your weekend?')).toBeTruthy();
+    expect(screen.getByText('pretty good! yours?')).toBeTruthy();
+    expect(screen.getByText('2 messages')).toBeTruthy();
+  });
+
+  it('shows a safe error when the transcript fails to load and retries on re-expand', async () => {
+    mocked.analysisResult.mockResolvedValue(resultFixture());
+    mocked.conversationMessages
+      .mockRejectedValueOnce(new Error('transcript offline'))
+      .mockResolvedValueOnce([{ position: 0, sender: 'self', body: 'first message', sent_at: '2030-01-01T00:00:00Z' }]);
+    render(<AnalysisResultScreen {...props} />);
+    await flush();
+
+    fireEvent.press(screen.getByLabelText('Original transcript'));
+    await flush();
+    expect(screen.getByText('transcript offline')).toBeTruthy();
+
+    fireEvent.press(screen.getByLabelText('Original transcript'));
+    fireEvent.press(screen.getByLabelText('Original transcript'));
+    await flush();
+    expect(screen.getByText('first message')).toBeTruthy();
+    expect(mocked.conversationMessages).toHaveBeenCalledTimes(2);
   });
 });
