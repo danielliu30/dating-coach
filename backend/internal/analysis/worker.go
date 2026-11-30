@@ -154,6 +154,7 @@ func (w *Worker) coachingState(ctx context.Context, userID uuid.UUID, owner db.U
 		return nil
 	}
 	seen := map[string]bool{}
+	open := map[string]bool{"assigned": true, "in_progress": true}
 	state := &MLCoachingState{FocusAreas: owner.CoachingGoals}
 	for _, row := range rows {
 		var patterns []string
@@ -167,10 +168,21 @@ func (w *Worker) coachingState(ctx context.Context, userID uuid.UUID, owner db.U
 			}
 		}
 	}
+	for _, row := range rows {
+		var reps []MLRep
+		if err := json.Unmarshal(row.Reps, &reps); err != nil {
+			continue
+		}
+		for _, rep := range reps {
+			if open[rep.Status] && len(state.OpenReps) < 10 {
+				state.OpenReps = append(state.OpenReps, rep)
+			}
+		}
+	}
 	if len(rows) > 0 {
 		state.LastAssessedAt = rows[0].CreatedAt.UTC().Format(time.RFC3339)
 	}
-	if len(state.OpenPatterns) == 0 && len(state.FocusAreas) == 0 {
+	if len(state.OpenPatterns) == 0 && len(state.FocusAreas) == 0 && len(state.OpenReps) == 0 {
 		return nil // a first assessment takes the untailored path
 	}
 	return state
