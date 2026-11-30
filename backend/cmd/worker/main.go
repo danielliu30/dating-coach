@@ -55,6 +55,12 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	rdb, err := store.OpenRedis(ctx, cfg.RedisURL)
+	if err != nil {
+		return err
+	}
+	defer rdb.Close()
+
 	worker := analysis.NewWorker(
 		pg.Queries,
 		ml,
@@ -66,6 +72,7 @@ func run() error {
 			MaxDocChars:     cfg.AnalysisRAGMaxDocChars,
 			MaxContextChars: cfg.AnalysisRAGMaxContextChars,
 		},
+		analysis.NewTokenBudget(rdb, int64(cfg.LLMDailyTokenBudget)),
 	)
 	provider, err := payments.New(cfg.PaymentsEnabled, cfg.StripeSecretKey, cfg.StripeWebhookSecret, cfg.StripeAPIBaseURL)
 	if err != nil {
@@ -74,12 +81,6 @@ func run() error {
 	bookings := coaching.NewService(pg.Pool, pg.Queries, provider, cfg.PaymentHoldTTL, cfg.PublicAppURL, cfg.MailFrom, nil)
 	// The worker revokes the sessions of the accounts it deletes, so it needs
 	// the same denylist the API writes.
-	rdb, err := store.OpenRedis(ctx, cfg.RedisURL)
-	if err != nil {
-		return err
-	}
-	defer rdb.Close()
-
 	denylist := auth.NewDenylist(rdb, max(cfg.JWTTTL, cfg.VerifyTokenTTL, cfg.RefreshTokenTTL))
 	auth.ReplayRevocationsOnStartup(ctx, cfg.QueueBackend, denylist, pg.Queries)
 	deleter := account.NewWorker(pg.Queries, denylist)
