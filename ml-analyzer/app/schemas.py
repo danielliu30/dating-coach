@@ -295,10 +295,27 @@ class Overall(BaseModel):
     )
 
 
+class TokenUsage(BaseModel):
+    """Tokens the completion cost, so the caller can meter spend.
+
+    ``provider`` means the numbers came from the provider's usage block;
+    ``estimated`` means they were derived from payload sizes (4 chars/token)
+    because the provider did not report them.
+    """
+
+    prompt_tokens: int = Field(ge=0)
+    completion_tokens: int = Field(ge=0)
+    source: Literal["provider", "estimated"]
+
+
 class AnalyzeResponse(BaseModel):
     model_version: str
     segments: List[Segment] = Field(default_factory=list)
     overall: Overall
+    token_usage: Optional[TokenUsage] = Field(
+        default=None,
+        description="Cost of the completion when a paid backend answered; absent on heuristic/fallback paths",
+    )
 
 
 class ImageRef(BaseModel):
