@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"context"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -73,5 +74,72 @@ func TestNewMLRequestCarriesOwnerProfile(t *testing.T) {
 	}
 	if strings.Contains(string(body), `"profile"`) {
 		t.Fatalf("empty profile key on the wire: %s", body)
+	}
+}
+
+func TestCoachingStateDigestsRecentPatterns(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	q := db.New(pool)
+	userID, _ := insertConversation(t, pool)
+
+	seed := func(title string, patterns []string, at time.Time) {
+		t.Helper()
+		conv, err := q.CreateConversation(ctx, db.CreateConversationParams{
+			UserID: userID, Title: title, Platform: "hinge", MatchName: "m",
+		})
+		if err != nil {
+			t.Fatalf("create conversation: %v", err)
+		}
+		analysis, err := q.CreateAnalysisResult(ctx, conv.ID)
+		if err != nil {
+			t.Fatalf("create analysis: %v", err)
+		}
+		overall, err := json.Marshal(MLOverall{Patterns: patterns})
+		if err != nil {
+			t.Fatalf("marshal overall: %v", err)
+		}
+		if _, err := q.CompleteAnalysis(ctx, db.CompleteAnalysisParams{
+			ID: analysis.ID, Segments: []byte("[]"), Overall: overall, ModelVersion: "test",
+		}); err != nil {
+			t.Fatalf("complete analysis: %v", err)
+		}
+		if _, err := pool.Exec(ctx, "UPDATE analysis_results SET created_at = $1 WHERE id = $2", at, analysis.ID); err != nil {
+			t.Fatalf("backdate analysis: %v", err)
+		}
+	}
+	old := time.Now().Add(-48 * time.Hour)
+	recent := time.Now().Add(-time.Hour)
+	seed("old", []string{"You wrote about 2x as many words.", "You sent 3 unanswered messages."}, old)
+	seed("recent", []string{"You wrote about 4x as many words.", "You answered your own question."}, recent)
+
+	w := &Worker{queries: q}
+	state := w.coachingState(ctx, userID, db.User{CoachingGoals: []string{"agency"}})
+	if state == nil {
+		t.Fatal("coachingState returned nil for an owner with analyses")
+	}
+	want := []string{
+		"You wrote about 4x as many words.",
+		"You answered your own question.",
+		"You wrote about 2x as many words.",
+		"You sent 3 unanswered messages.",
+	}
+	if !slices.Equal(state.OpenPatterns, want) {
+		t.Fatalf("OpenPatterns = %v, want newest-first deduped %v", state.OpenPatterns, want)
+	}
+	if !slices.Equal(state.FocusAreas, []string{"agency"}) {
+		t.Fatalf("FocusAreas = %v", state.FocusAreas)
+	}
+	if state.LastAssessedAt == "" {
+		t.Fatal("LastAssessedAt empty despite prior analyses")
+	}
+}
+
+func TestCoachingStateNilForFirstAssessment(t *testing.T) {
+	pool := testPool(t)
+	userID, _ := insertConversation(t, pool)
+	w := &Worker{queries: db.New(pool)}
+	if state := w.coachingState(context.Background(), userID, db.User{}); state != nil {
+		t.Fatalf("coachingState = %+v, want nil for an owner with no analyses and no goals", state)
 	}
 }

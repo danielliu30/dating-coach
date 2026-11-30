@@ -195,3 +195,33 @@ func TestMLRequestFocusAreasWireFormat(t *testing.T) {
 		}
 	}
 }
+
+func TestMLRequestPriorStateWireFormat(t *testing.T) {
+	with, err := json.Marshal(MLRequest{ConversationID: "c", Platform: "hinge",
+		PriorState: &MLCoachingState{OpenPatterns: []string{"p1"}, FocusAreas: []string{"agency"}}})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if !strings.Contains(string(with), `"prior_state":{"open_patterns":["p1"],"focus_areas":["agency"]}`) {
+		t.Fatalf("prior_state missing from %s", with)
+	}
+	without, err := json.Marshal(MLRequest{ConversationID: "c", Platform: "hinge"})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if strings.Contains(string(without), "prior_state") {
+		t.Fatalf("nil prior_state should be omitted, got %s", without)
+	}
+}
+
+func TestMLOverallRoundTripsTrajectory(t *testing.T) {
+	var overall MLOverall
+	if err := json.Unmarshal(
+		[]byte(`{"engagement_score":0.5,"trajectory":{"You wrote about 2x as many words.":"recurring"}}`),
+		&overall); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if overall.Trajectory["You wrote about 2x as many words."] != "recurring" {
+		t.Fatalf("trajectory = %v", overall.Trajectory)
+	}
+}

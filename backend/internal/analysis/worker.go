@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -67,6 +68,7 @@ func (w *Worker) Handle(ctx context.Context, job Job, lastAttempt bool) error {
 	// Retrieval is best-effort: every failure inside is logged and swallowed,
 	// so a RAG outage degrades the scoring context but can never fail the job.
 	req.SimilarConversations = w.similarConversations(ctx, conversation, messages)
+	req.PriorState = w.coachingState(ctx, conversation.UserID, owner)
 	resp, err := w.ml.Analyze(ctx, req)
 	if err != nil {
 		return w.fail(ctx, analysisID, lastAttempt, err)
@@ -139,6 +141,39 @@ func newMLProfile(owner db.User) *MLProfile {
 		PhasesStrong:    owner.PhasesStrong,
 		PhasesWorkingOn: owner.PhasesWorkingOn,
 	}
+}
+
+// coachingState digests the owner's coaching memory for prior_state: their active
+// focus areas plus patterns from their most recent successful analyses, deduplicated
+// and capped at the analyzer's bound. Best-effort like retrieval: failures are logged
+// and swallowed so a digest outage can never fail the job.
+func (w *Worker) coachingState(ctx context.Context, userID uuid.UUID, owner db.User) *MLCoachingState {
+	rows, err := w.queries.ListRecentPatternsForUser(ctx, db.ListRecentPatternsForUserParams{OwnerID: userID, RowLimit: 5})
+	if err != nil {
+		slog.Error("load prior coaching state", "error", err, "user_id", userID)
+		return nil
+	}
+	seen := map[string]bool{}
+	state := &MLCoachingState{FocusAreas: owner.CoachingGoals}
+	for _, row := range rows {
+		var patterns []string
+		if err := json.Unmarshal(row.Patterns, &patterns); err != nil {
+			continue
+		}
+		for _, p := range patterns {
+			if !seen[p] && len(state.OpenPatterns) < 20 {
+				seen[p] = true
+				state.OpenPatterns = append(state.OpenPatterns, p)
+			}
+		}
+	}
+	if len(rows) > 0 {
+		state.LastAssessedAt = rows[0].CreatedAt.UTC().Format(time.RFC3339)
+	}
+	if len(state.OpenPatterns) == 0 && len(state.FocusAreas) == 0 {
+		return nil // a first assessment takes the untailored path
+	}
+	return state
 }
 
 // fail records a permanent failure on the analysis row, or returns cause so the

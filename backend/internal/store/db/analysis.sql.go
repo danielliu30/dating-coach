@@ -482,6 +482,48 @@ func (q *Queries) ListProfileEvidenceCandidates(ctx context.Context, arg ListPro
 	return items, nil
 }
 
+const listRecentPatternsForUser = `-- name: ListRecentPatternsForUser :many
+SELECT a.created_at, (a.overall->'patterns')::jsonb AS patterns
+FROM conversations c
+JOIN analysis_results a ON a.conversation_id = c.id
+WHERE c.user_id = $1
+  AND a.status = 'succeeded'
+ORDER BY a.created_at DESC
+LIMIT $2
+`
+
+type ListRecentPatternsForUserParams struct {
+	OwnerID  uuid.UUID `json:"owner_id"`
+	RowLimit int32     `json:"row_limit"`
+}
+
+type ListRecentPatternsForUserRow struct {
+	CreatedAt time.Time       `json:"created_at"`
+	Patterns  json.RawMessage `json:"patterns"`
+}
+
+// The owner's coaching memory for prior_state: patterns from their most recent
+// successful analyses, newest first. Flattened and deduplicated in Go.
+func (q *Queries) ListRecentPatternsForUser(ctx context.Context, arg ListRecentPatternsForUserParams) ([]ListRecentPatternsForUserRow, error) {
+	rows, err := q.db.Query(ctx, listRecentPatternsForUser, arg.OwnerID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRecentPatternsForUserRow{}
+	for rows.Next() {
+		var i ListRecentPatternsForUserRow
+		if err := rows.Scan(&i.CreatedAt, &i.Patterns); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTrainingExamples = `-- name: ListTrainingExamples :many
 SELECT id, conversation_id, label_source, outcome, reply_received, engagement_score, segment_labels, notes, consented, created_at FROM training_examples
 WHERE consented
