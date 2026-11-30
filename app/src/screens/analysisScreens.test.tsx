@@ -19,6 +19,7 @@ jest.mock('../api/client', () => ({
     analysisResult: jest.fn(),
     reanalyzeConversation: jest.fn(),
     labelConversation: jest.fn(),
+    imageAnalyses: jest.fn(),
   },
 }));
 jest.mock('../config', () => ({ PROFILE_SCORE_UI_ENABLED: true }));
@@ -52,6 +53,10 @@ describe('AnalysisHistoryScreen', () => {
     typeof AnalysisHistoryScreen
   >;
 
+  beforeEach(() => {
+    mocked.imageAnalyses.mockResolvedValue([]);
+  });
+
   it('opens a conversation via latestResult and navigates to Result', async () => {
     mocked.conversations.mockResolvedValue([
       { id: 'conv1', title: 'Sourdough', platform: 'hinge', match_name: 'Sam', created_at: '2030-01-01T00:00:00Z' },
@@ -83,6 +88,30 @@ describe('AnalysisHistoryScreen', () => {
     mocked.conversations.mockRejectedValue(new Error('history offline'));
     render(<AnalysisHistoryScreen {...props} />);
     await screen.findByText('history offline');
+  });
+
+  it('lists photo analyses under their own section and opens PhotoResult', async () => {
+    mocked.conversations.mockResolvedValue([
+      { id: 'conv1', title: 'Sourdough', platform: 'hinge', match_name: 'Sam', created_at: '2030-01-01T00:00:00Z' },
+    ]);
+    mocked.imageAnalyses.mockResolvedValue([
+      {
+        id: 'ia1',
+        created_at: '2030-01-01T00:00:00Z',
+        preferences: 'someone kind',
+        image_count: 3,
+        summary: 'A solid set.',
+        model_version: 'img-v1',
+      },
+    ]);
+    render(<AnalysisHistoryScreen {...props} />);
+
+    await screen.findByText('Photo feedback');
+    expect(screen.getByText('Conversations')).toBeTruthy();
+    expect(screen.queryByText('Nothing analysed yet')).toBeNull();
+
+    fireEvent.press(screen.getByText('A solid set.'));
+    expect(navigation.navigate).toHaveBeenCalledWith('PhotoResult', { imageAnalysisID: 'ia1' });
   });
 });
 
