@@ -22,6 +22,7 @@ import type {
   Role,
   Slot,
   SubmitMessage,
+  TranscriptMessage,
 } from './types';
 
 /**
@@ -501,6 +502,15 @@ export class ApiClient {
 
   analysisResult(analysisID: string) {
     return this.request<AnalysisResult>('GET', `/analysis/results/${analysisID}`);
+  }
+
+  /** The stored transcript an analysis scored, in order. */
+  async conversationMessages(conversationID: string): Promise<TranscriptMessage[]> {
+    const { messages } = await this.request<{ messages: TranscriptMessage[] | null }>(
+      'GET',
+      `/analysis/conversations/${conversationID}/messages`,
+    );
+    return messages ?? [];
   }
 
   profileScore(signal: AbortSignal) {

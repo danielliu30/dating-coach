@@ -215,6 +215,14 @@ export interface Conversation {
   created_at: string;
 }
 
+/** One stored line of a submitted transcript, in order (GET …/messages). */
+export interface TranscriptMessage {
+  position: number;
+  sender: 'self' | 'match';
+  body: string;
+  sent_at: string;
+}
+
 export type SegmentLabel = 'engaging' | 'neutral' | 'flat';
 
 export interface AnalysisSegment {
