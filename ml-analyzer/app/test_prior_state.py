@@ -3,8 +3,8 @@ import asyncio
 import pytest
 from pydantic import ValidationError
 
-from app.schemas import AnalyzeRequest, CoachingState, Message
-from app.scoring.base import compute_trajectory, pattern_fingerprint
+from app.schemas import AnalyzeRequest, CoachingState, GoalScore, Message
+from app.scoring.base import apply_goal_trends, compute_trajectory, pattern_fingerprint
 from app.scoring.heuristic import HeuristicScorer
 from app.scoring.llm import prior_state_spec
 
@@ -95,3 +95,35 @@ class TestHeuristicTrajectory:
         request = _request(messages=[_msg(i, "self", f"message {i}") for i in range(3)])
         response = asyncio.run(HeuristicScorer(segment_size=2).analyze(request))
         assert response.overall.trajectory == {}
+
+
+class TestPriorGoalScores:
+    def test_validates_and_normalizes_pillar_keys(self):
+        state = CoachingState(prior_goal_scores={"AGENCY": 0.9, "bogus": 0.5, "support": 1.4})
+        assert state.prior_goal_scores == {"agency": 0.9, "support": 1.0}
+
+    def test_absent_by_default(self):
+        assert CoachingState().prior_goal_scores == {}
+
+
+class TestApplyGoalTrends:
+    def _scores(self):
+        return [
+            GoalScore(goal="agency", score=0.8),
+            GoalScore(goal="feedback", score=0.5),
+            GoalScore(goal="support", score=0.2),
+        ]
+
+    def test_annotates_movement(self):
+        scores = self._scores()
+        apply_goal_trends(scores, {"agency": 0.6, "feedback": 0.52, "support": 0.4})
+        assert scores[0].prior_score == 0.6 and scores[0].trend == "improving"
+        assert scores[1].prior_score == 0.52 and scores[1].trend == "stable"
+        assert scores[2].prior_score == 0.4 and scores[2].trend == "declining"
+
+    def test_missing_prior_leaves_fields_unset(self):
+        scores = self._scores()
+        apply_goal_trends(scores, {"agency": 0.6})
+        assert scores[1].prior_score is None and scores[1].trend is None
+        apply_goal_trends(scores, {})
+        assert scores[0].trend == "improving"  # unchanged by empty prior map

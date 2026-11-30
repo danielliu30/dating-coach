@@ -11,7 +11,7 @@ from typing import Annotated, Any, ClassVar, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from .coaching import pillars_by_keys
+from .coaching import pillar_by_key, pillars_by_keys
 
 Sender = Literal["self", "match"]
 SegmentLabel = Literal["engaging", "neutral", "flat"]
@@ -124,6 +124,23 @@ class CoachingState(BaseModel):
     focus_areas: List[str] = Field(default_factory=list)
     last_assessed_at: Optional[str] = Field(default=None, max_length=40)
     trend: Optional[Dict[str, Literal["improving", "stable", "worsening"]]] = None
+    prior_goal_scores: Dict[str, float] = Field(
+        default_factory=dict,
+        max_length=10,
+        description="Latest goal score per focus pillar across past analyses; powers the per-pillar arc",
+    )
+
+    @field_validator("prior_goal_scores", mode="before")
+    @classmethod
+    def _pillar_scores(cls, value: Any) -> Any:
+        if not isinstance(value, dict):
+            return value
+        return {
+            pillar.key: min(max(float(v), 0.0), 1.0)
+            for key, v in value.items()
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v
+            and (pillar := pillar_by_key(str(key))) is not None
+        }
 
     @field_validator("focus_areas", "open_patterns", mode="before")
     @classmethod
@@ -209,6 +226,14 @@ class GoalScore(BaseModel):
     goal: str
     score: float = Field(ge=0.0, le=1.0)
     comment: str = Field(default="", max_length=500)
+    prior_score: Optional[float] = Field(
+        default=None, ge=0.0, le=1.0,
+        description="This pillar's score in the client's latest prior analysis, when one exists",
+    )
+    trend: Optional[Literal["improving", "stable", "declining"]] = Field(
+        default=None,
+        description="Score movement vs prior_score within a 0.1 epsilon; computed, never model output",
+    )
 
     @field_validator("goal")
     @classmethod
