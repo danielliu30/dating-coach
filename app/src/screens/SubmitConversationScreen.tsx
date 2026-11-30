@@ -150,6 +150,14 @@ export default function SubmitConversationScreen({
         <Button label="Use the example" icon="document-text-outline" variant="secondary" onPress={() => setRaw(SAMPLE)} />
       </View>
       <View style={styles.history}>
+        <IconDisc icon="images-outline" hue="rose" size={40} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={type.subheading}>Photo feedback</Text>
+          <Text style={type.caption}>Pick profile photos and get a verdict on clarity and focus.</Text>
+        </View>
+        <Button label="Open" icon="arrow-forward" variant="secondary" onPress={() => navigation.navigate('Photos')} />
+      </View>
+      <View style={styles.history}>
         <IconDisc icon="time-outline" hue="sun" size={40} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={type.subheading}>Past analyses</Text>

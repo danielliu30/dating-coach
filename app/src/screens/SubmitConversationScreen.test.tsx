@@ -89,9 +89,9 @@ describe('SubmitConversationScreen', () => {
     expect(screen.getByText('1')).toBeTruthy();
   });
 
-  it('"Open" navigates to History', () => {
+  it('"Open" on Past analyses navigates to History', () => {
     render(<SubmitConversationScreen {...props} />);
-    fireEvent.press(screen.getByText('Open'));
+    fireEvent.press(screen.getAllByText('Open')[1]);
     expect(navigation.navigate).toHaveBeenCalledWith('History');
   });
 });
