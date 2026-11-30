@@ -1,12 +1,15 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import * as ImagePicker from 'expo-image-picker';
 import React from 'react';
 
 import { api } from '../api/client';
 import SubmitConversationScreen, { parseTranscript } from './SubmitConversationScreen';
 
-jest.mock('../api/client', () => ({ api: { submitConversation: jest.fn() } }));
+jest.mock('../api/client', () => ({ api: { submitConversation: jest.fn(), transcribeChat: jest.fn() } }));
+jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 
 const mocked = api as jest.Mocked<typeof api>;
+const mockedPicker = ImagePicker.launchImageLibraryAsync as jest.Mock;
 const navigation = { navigate: jest.fn() };
 const props = { navigation, route: { key: 'Submit', name: 'Submit' } } as unknown as React.ComponentProps<
   typeof SubmitConversationScreen
@@ -87,6 +90,77 @@ describe('SubmitConversationScreen', () => {
     expect(screen.getByText('3')).toBeTruthy();
     expect(screen.getByText('2')).toBeTruthy();
     expect(screen.getByText('1')).toBeTruthy();
+  });
+
+  it('imports screenshot messages into the transcript', async () => {
+    mockedPicker.mockResolvedValue({
+      canceled: false,
+      assets: [{ uri: 'file:///shot.png', base64: 'aGk=', mimeType: 'image/png', fileName: 'shot.png', width: 10, height: 10 }],
+    });
+    mocked.transcribeChat.mockResolvedValue({
+      model_version: 'tx-v1',
+      messages: [
+        { sender: 'self', body: 'hey, loved your dog pic' },
+        { sender: 'match', body: 'aww thank you! he is a menace though' },
+      ],
+      note: null,
+      warning: null,
+    });
+    render(<SubmitConversationScreen {...props} />);
+
+    fireEvent.press(screen.getByText('Import from screenshot'));
+    await waitFor(() =>
+      expect(transcriptInput().props.value).toBe('me: hey, loved your dog pic\nthem: aww thank you! he is a menace though'),
+    );
+    expect(mocked.transcribeChat).toHaveBeenCalledWith({
+      images: [{ base64: 'aGk=', media_type: 'image/png' }],
+      platform: 'hinge',
+    });
+    expect(screen.getByText('2')).toBeTruthy();
+  });
+
+  it('appends imported messages to an existing transcript', async () => {
+    mockedPicker.mockResolvedValue({
+      canceled: false,
+      assets: [{ uri: 'file:///shot.jpg', base64: 'aGk=', mimeType: 'image/jpeg', fileName: 'shot.jpg', width: 10, height: 10 }],
+    });
+    mocked.transcribeChat.mockResolvedValue({
+      model_version: 'tx-v1',
+      messages: [{ sender: 'match', body: 'sounds good' }],
+      note: null,
+      warning: null,
+    });
+    render(<SubmitConversationScreen {...props} />);
+    fireEvent.changeText(transcriptInput(), 'me: existing');
+
+    fireEvent.press(screen.getByText('Import from screenshot'));
+    await waitFor(() => expect(transcriptInput().props.value).toBe('me: existing\n\nthem: sounds good'));
+  });
+
+  it('shows the analyzer warning and leaves the transcript alone when nothing is read', async () => {
+    mockedPicker.mockResolvedValue({
+      canceled: false,
+      assets: [{ uri: 'file:///shot.jpg', base64: 'aGk=', mimeType: 'image/jpeg', fileName: 'shot.jpg', width: 10, height: 10 }],
+    });
+    mocked.transcribeChat.mockResolvedValue({
+      model_version: 'tx-v1',
+      messages: [],
+      note: null,
+      warning: 'Could not make out any chat bubbles.',
+    });
+    render(<SubmitConversationScreen {...props} />);
+
+    fireEvent.press(screen.getByText('Import from screenshot'));
+    await screen.findByText('Could not make out any chat bubbles.');
+    expect(transcriptInput().props.value).toBe('');
+  });
+
+  it('does nothing when the picker is canceled', async () => {
+    mockedPicker.mockResolvedValue({ canceled: true, assets: [] });
+    render(<SubmitConversationScreen {...props} />);
+    fireEvent.press(screen.getByText('Import from screenshot'));
+    await waitFor(() => expect(mockedPicker).toHaveBeenCalled());
+    expect(mocked.transcribeChat).not.toHaveBeenCalled();
   });
 
   it('"Open" on Past analyses navigates to History', () => {

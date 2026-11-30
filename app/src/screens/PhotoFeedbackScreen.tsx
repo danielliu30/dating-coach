@@ -6,41 +6,16 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { api } from '../api/client';
 import type { AnalysisImageInput, ImageAnalysisResult } from '../api/types';
+import { MAX_ANALYSIS_IMAGES, mediaTypeFor, type MediaType } from '../images';
 import { IconDisc, PageHeader, SectionHeader, StatRow, StatTile } from '../components/kit';
 import { Badge, Button, Field, ScoreBar, Screen } from '../components/ui';
 import type { AnalysisStackParams } from '../navigation/types';
 import { colors, fonts, radii, shared, type } from '../theme';
 
-/** Server-side cap on one /analysis/images request. */
-const MAX_PHOTOS = 10;
-
-const MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] as const;
-type MediaType = (typeof MEDIA_TYPES)[number];
-
 interface PickedPhoto {
   uri: string;
   base64: string;
   mediaType: MediaType;
-}
-
-function extensionOf(name: string): string {
-  const dot = name.lastIndexOf('.');
-  return dot === -1 ? '' : name.slice(dot + 1).toLowerCase();
-}
-
-/** Resolve the wire media_type: the picker's mimeType when whitelisted, else the file extension, else jpeg. */
-function mediaTypeFor(asset: ImagePicker.ImagePickerAsset): MediaType {
-  const mime = asset.mimeType ?? '';
-  if ((MEDIA_TYPES as readonly string[]).includes(mime)) return mime as MediaType;
-  const ext = extensionOf(asset.fileName ?? asset.uri);
-  const byExt: Record<string, MediaType> = {
-    jpg: 'image/jpeg',
-    jpeg: 'image/jpeg',
-    png: 'image/png',
-    webp: 'image/webp',
-    gif: 'image/gif',
-  };
-  return byExt[ext] ?? 'image/jpeg';
 }
 
 export default function PhotoFeedbackScreen({
@@ -61,7 +36,7 @@ export default function PhotoFeedbackScreen({
       quality: 0.85,
     });
     if (picked.canceled) return;
-    const room = MAX_PHOTOS - photos.length;
+    const room = MAX_ANALYSIS_IMAGES - photos.length;
     const usable = picked.assets.filter((a) => typeof a.base64 === 'string' && a.base64.length > 0);
     const skipped = picked.assets.length - usable.length;
     const next = usable.slice(0, Math.max(room, 0)).map((a) => ({
@@ -69,7 +44,7 @@ export default function PhotoFeedbackScreen({
       base64: a.base64 as string,
       mediaType: mediaTypeFor(a),
     }));
-    setPhotos((prev) => [...prev, ...next].slice(0, MAX_PHOTOS));
+    setPhotos((prev) => [...prev, ...next].slice(0, MAX_ANALYSIS_IMAGES));
     setResult(null);
     if (skipped > 0 || usable.length > next.length) {
       setNotice('Some images could not be read or the 10-photo limit was reached; only readable photos up to the limit were added.');
@@ -137,7 +112,7 @@ export default function PhotoFeedbackScreen({
         />
         {notice ? <Text style={[type.caption, { color: colors.neutral }]}>{notice}</Text> : null}
         {error ? <Text style={shared.error}>{error}</Text> : null}
-        <Button label="Choose photos" icon="images-outline" variant="secondary" onPress={pick} disabled={busy || photos.length >= MAX_PHOTOS} />
+        <Button label="Choose photos" icon="images-outline" variant="secondary" onPress={pick} disabled={busy || photos.length >= MAX_ANALYSIS_IMAGES} />
         <Button label="Get feedback" icon="sparkles-outline" onPress={submit} loading={busy} />
       </View>
       {result ? (
