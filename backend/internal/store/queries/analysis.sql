@@ -135,7 +135,8 @@ UPDATE notifications SET sent_at = now() WHERE id = $1;
 -- successful analyses, newest first. Flattened and deduplicated in Go.
 -- name: ListRecentPatternsForUser :many
 SELECT a.created_at, (a.overall->'patterns')::jsonb AS patterns,
-       (a.overall->'reps')::jsonb AS reps
+       (a.overall->'reps')::jsonb AS reps,
+       (a.overall->'goal_scores')::jsonb AS goal_scores
 FROM conversations c
 JOIN analysis_results a ON a.conversation_id = c.id
 WHERE c.user_id = sqlc.arg(owner_id)
