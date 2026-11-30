@@ -127,6 +127,16 @@ type EmailOutbox struct {
 	SentAt        *time.Time `json:"sent_at"`
 }
 
+type ImageAnalysis struct {
+	ID           uuid.UUID       `json:"id"`
+	UserID       uuid.UUID       `json:"user_id"`
+	Preferences  string          `json:"preferences"`
+	Images       json.RawMessage `json:"images"`
+	Result       json.RawMessage `json:"result"`
+	ModelVersion string          `json:"model_version"`
+	CreatedAt    time.Time       `json:"created_at"`
+}
+
 type Message struct {
 	ID             uuid.UUID `json:"id"`
 	ConversationID uuid.UUID `json:"conversation_id"`
