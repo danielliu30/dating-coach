@@ -80,9 +80,22 @@ func (w *Worker) Handle(ctx context.Context, job Job, lastAttempt bool) error {
 	if err != nil {
 		return w.fail(ctx, analysisID, lastAttempt, err)
 	}
+	var promptTokens, completionTokens int64
+	usageSource := "none"
 	if resp.TokenUsage != nil {
-		w.budget.Record(ctx, resp.TokenUsage.PromptTokens+resp.TokenUsage.CompletionTokens)
+		promptTokens = resp.TokenUsage.PromptTokens
+		completionTokens = resp.TokenUsage.CompletionTokens
+		usageSource = resp.TokenUsage.Source
+		w.budget.Record(ctx, promptTokens+completionTokens)
 	}
+	slog.Info("analysis scored",
+		"analysis_id", analysisID,
+		"model_version", resp.ModelVersion,
+		"force_backend", req.ForceBackend,
+		"prompt_tokens", promptTokens,
+		"completion_tokens", completionTokens,
+		"usage_source", usageSource,
+	)
 
 	segments, err := json.Marshal(resp.Segments)
 	if err != nil {
