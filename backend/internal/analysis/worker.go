@@ -21,12 +21,14 @@ type Worker struct {
 	ml       *MLClient
 	notifier notify.Notifier
 	rag      RAGConfig
+	budget   *TokenBudget
 }
 
 // NewWorker wires the worker dependencies; called once from cmd/worker, whose
-// consumer loop invokes Handle for every delivery.
-func NewWorker(queries *db.Queries, ml *MLClient, notifier notify.Notifier, rag RAGConfig) *Worker {
-	return &Worker{queries: queries, ml: ml, notifier: notifier, rag: rag}
+// consumer loop invokes Handle for every delivery. budget may be nil, in
+// which case LLM spend is unmetered.
+func NewWorker(queries *db.Queries, ml *MLClient, notifier notify.Notifier, rag RAGConfig, budget *TokenBudget) *Worker {
+	return &Worker{queries: queries, ml: ml, notifier: notifier, rag: rag, budget: budget}
 }
 
 // Handle processes a single job. It returns an error only for failures worth
@@ -69,9 +71,17 @@ func (w *Worker) Handle(ctx context.Context, job Job, lastAttempt bool) error {
 	// so a RAG outage degrades the scoring context but can never fail the job.
 	req.SimilarConversations = w.similarConversations(ctx, conversation, messages)
 	req.PriorState = w.coachingState(ctx, conversation.UserID, owner)
+	if !w.budget.Allowed(ctx) {
+		// The day's LLM budget is spent: ask the analyzer to score with the
+		// deterministic backend instead of failing the analysis.
+		req.ForceBackend = "heuristic"
+	}
 	resp, err := w.ml.Analyze(ctx, req)
 	if err != nil {
 		return w.fail(ctx, analysisID, lastAttempt, err)
+	}
+	if resp.TokenUsage != nil {
+		w.budget.Record(ctx, resp.TokenUsage.PromptTokens+resp.TokenUsage.CompletionTokens)
 	}
 
 	segments, err := json.Marshal(resp.Segments)
