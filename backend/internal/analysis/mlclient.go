@@ -37,7 +37,10 @@ type MLRequest struct {
 	// PriorState is the owner's coaching memory, digested from their past
 	// analyses' patterns; nil (omitted) for a first assessment.
 	PriorState *MLCoachingState `json:"prior_state,omitempty"`
-	Messages   []MLMessage      `json:"messages"`
+	// ForceBackend asks the analyzer to score with the named backend instead of
+	// the configured one; the daily token budget sets "heuristic" when spent.
+	ForceBackend string      `json:"force_backend,omitempty"`
+	Messages     []MLMessage `json:"messages"`
 }
 
 // MLCoachingState mirrors ml-analyzer's CoachingState: what the owner has
@@ -76,9 +79,17 @@ type MLMessage struct {
 
 // MLResponse mirrors ml-analyzer's AnalyzeResponse schema.
 type MLResponse struct {
-	ModelVersion string      `json:"model_version"`
-	Segments     []MLSegment `json:"segments"`
-	Overall      MLOverall   `json:"overall"`
+	ModelVersion string        `json:"model_version"`
+	Segments     []MLSegment   `json:"segments"`
+	Overall      MLOverall     `json:"overall"`
+	TokenUsage   *MLTokenUsage `json:"token_usage"`
+}
+
+// MLTokenUsage mirrors the analyzer's TokenUsage: what the completion cost.
+type MLTokenUsage struct {
+	PromptTokens     int64  `json:"prompt_tokens"`
+	CompletionTokens int64  `json:"completion_tokens"`
+	Source           string `json:"source"`
 }
 
 // MLSegment scores a contiguous run of messages, which is what the app
