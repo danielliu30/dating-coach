@@ -8,6 +8,7 @@ import math
 from typing import Any, Dict, List, Optional, Sequence
 
 import httpx
+from pydantic import ValidationError
 
 from ..coaching import (
     AGENCY_VERSION,
@@ -28,6 +29,7 @@ from ..schemas import (
     GoalScore,
     Message,
     Overall,
+    Probe,
     Segment,
     SimilarConversation,
     UserProfile,
@@ -61,6 +63,8 @@ Return STRICT JSON only, no prose, with this shape:
   "overall": {"engagement_score": float 0-1, "summary": "2 sentences",
               "strengths": ["..."], "improvements": ["..."],
               "reflection_questions": ["..."], "patterns": ["..."],
+              "probes": [{"kind": "pattern-probe|want-check|before-you-send|feeling-surface",
+                          "text": "open question", "anchor_positions": [0]}],
               "goal_scores": [{"goal": "focus area key", "score": float 0-1,
                                "comment": "one sentence"}]}
 }
@@ -101,6 +105,13 @@ said I am looking for?", "what do I actually want here?", "do I feel two \
 ways about this, and what is each side telling me?". They turn the analysis \
 toward the customer's own experience ("did I like them?", not only "did they \
 like me?"). They must never tell the customer what to do or what to say next.
+- "probes" is an optional typed form of the same questions: "kind" names what \
+the question probes - "pattern-probe" a recurring behaviour, "want-check" what \
+the customer said they are looking for, "before-you-send" a moment to pause \
+before the next message, "feeling-surface" an unspoken feeling. \
+"anchor_positions" lists the 0-based positions of the customer's own messages \
+the question grew from. Every reflection-question rule applies; it may be \
+omitted or [].
 - "strengths" are up to 6 acknowledgements of the customer's messages that \
 produced a good or successful response, cited the same way.
 - NEVER suggest, draft or rewrite what the customer should say or should have \
@@ -134,6 +145,7 @@ you are an AI.
 
 # How many items of each overall list are kept; the prompt asks for the same counts.
 LIST_LIMITS: Dict[str, int] = {"strengths": 6, "improvements": 8, "reflection_questions": 5, "patterns": 5}
+PROBE_LIMIT = 5
 
 # Composed from the brain so the philosophy has one source of truth; the
 # output contract and hard rules below are the scorer's own.
@@ -146,7 +158,7 @@ SYSTEM_PROMPT = _PROMPT_INTRO + render_pillars() + _PROMPT_CONTRACT + UNTRUSTED_
 _SEGMENT_TOKENS = 150
 _GOAL_SCORE_TOKENS = 100
 _LIST_ITEM_TOKENS = 75
-_OVERALL_TOKENS = 250 + _LIST_ITEM_TOKENS * sum(LIST_LIMITS.values())
+_OVERALL_TOKENS = 250 + _LIST_ITEM_TOKENS * (sum(LIST_LIMITS.values()) + PROBE_LIMIT)
 
 
 class LLMScorer(Scorer):
@@ -268,9 +280,13 @@ class LLMScorer(Scorer):
         improvements = _string_list(overall, "improvements", LIST_LIMITS["improvements"])
         reflection_questions = _string_list(overall, "reflection_questions", LIST_LIMITS["reflection_questions"])
         patterns = _string_list(overall, "patterns", LIST_LIMITS["patterns"])
+        probes = _probes(overall, PROBE_LIMIT)
+        if probes and not reflection_questions:
+            reflection_questions = [p.text for p in probes]
         goal_scores = _goal_scores(overall, focus_areas)
         prose = [s.comment for s in segments] + [str(overall.get("summary", ""))]
         prose += strengths + improvements + reflection_questions + patterns
+        prose += [p.text for p in probes]
         prose += [g.comment for g in goal_scores]
         enforce_agency(prose, sources, match_name)
         scores = [s.engagement_score for s in segments]
@@ -285,6 +301,7 @@ class LLMScorer(Scorer):
                 strengths=strengths,
                 improvements=improvements,
                 reflection_questions=reflection_questions,
+                probes=probes,
                 patterns=patterns,
                 goal_scores=goal_scores,
                 trajectory=compute_trajectory(
@@ -425,6 +442,25 @@ def _goal_scores(overall: Dict[str, Any], focus_areas: Sequence[str]) -> List[Go
             raise ValueError(f"llm returned a malformed goal score for {pillar.key!r}: {str(item)[:80]!r}")
         by_goal[pillar.key] = GoalScore(goal=pillar.key, score=clamp(score), comment=comment.strip()[:300])
     return [by_goal[goal] for goal in wanted if goal in by_goal]
+
+
+def _probes(overall: Dict[str, Any], limit: int) -> List[Probe]:
+    """Validate ``overall.probes`` entries leniently: malformed items drop out
+    individually so an optional field can never sink an otherwise valid
+    completion. A missing or non-list key yields ``[]``.
+    """
+    value = overall.get("probes")
+    if not isinstance(value, list):
+        return []
+    probes: List[Probe] = []
+    for item in value:
+        if not isinstance(item, dict):
+            continue
+        try:
+            probes.append(Probe.model_validate(item))
+        except ValidationError:
+            continue
+    return probes[:limit]
 
 
 def _string_list(overall: Dict[str, Any], key: str, limit: int, max_chars: int = 300) -> List[str]:

@@ -24,6 +24,7 @@ from ..schemas import (
     GoalScore,
     Message,
     Overall,
+    Probe,
     Segment,
     UserProfile,
 )
@@ -651,7 +652,7 @@ def reflection_questions(
     patterns: Sequence[str],
     preferences: Optional[str],
     profile: Optional[UserProfile] = None,
-) -> List[str]:
+) -> List[Probe]:
     """Open questions that turn the analysis inward: "did I like them?", not only "did they like me?".
 
     Always leads with an enjoyment question when the customer wrote anything,
@@ -667,14 +668,18 @@ def reflection_questions(
     """
     if not reviews:
         return []
-    questions = ["Setting how they responded aside for a moment: did you actually enjoy this conversation?"]
+    questions = [Probe(
+        kind="feeling-surface",
+        text="Setting how they responded aside for a moment: did you actually enjoy this conversation?")]
     if patterns:
-        questions.append("Were you putting in more effort than they were, and did that feel okay to you?")
+        questions.append(Probe(
+            kind="pattern-probe",
+            text="Were you putting in more effort than they were, and did that feel okay to you?"))
     preference = preferences.strip() if preferences else ""
     if preference:
-        questions.append(
-            f"You said you are looking for: {preference[:200]}. Did this conversation feel like it was heading there?"
-        )
+        questions.append(Probe(
+            kind="want-check",
+            text=f"You said you are looking for: {preference[:200]}. Did this conversation feel like it was heading there?"))
     questions.extend(profile_reflection_questions(profile))
     return questions
 
@@ -692,7 +697,7 @@ def _phase_list(keys: Sequence[str]) -> str:
     return " and ".join(DATING_PHASE_LABELS[key] for key in keys[:PROFILE_PHASES_NAMED])
 
 
-def profile_reflection_questions(profile: Optional[UserProfile]) -> List[str]:
+def profile_reflection_questions(profile: Optional[UserProfile]) -> List[Probe]:
     """Ask how the conversation sat with the dating phases the customer named on their own profile.
 
     One question for ``phases_working_on`` and one for ``phases_strong``, each
@@ -704,19 +709,21 @@ def profile_reflection_questions(profile: Optional[UserProfile]) -> List[str]:
     """
     if profile is None:
         return []
-    questions: List[str] = []
+    questions: List[Probe] = []
     working_on = _known_phases(profile.phases_working_on)
     strong = _known_phases(profile.phases_strong)
     if working_on:
-        questions.append(
-            f"You told us you are working on {_phase_list(working_on)}. "
-            "Looking at your own messages here, how do you feel that part went, and how did it feel to you?"
-        )
+        questions.append(Probe(
+            kind="want-check",
+            text=(
+                f"You told us you are working on {_phase_list(working_on)}. "
+                "Looking at your own messages here, how do you feel that part went, and how did it feel to you?")))
     if strong:
-        questions.append(
-            f"You count {_phase_list(strong)} among your strengths. "
-            "Did this conversation feel like you at your best there, or did something get in the way for you?"
-        )
+        questions.append(Probe(
+            kind="feeling-surface",
+            text=(
+                f"You count {_phase_list(strong)} among your strengths. "
+                "Did this conversation feel like you at your best there, or did something get in the way for you?")))
     return questions
 
 
@@ -808,6 +815,7 @@ class HeuristicScorer(Scorer):
         reciprocity = reciprocity_patterns(request.messages)
         detected = conversation_patterns(request.messages)
 
+        probes = reflection_questions(reviews, reciprocity, request.preferences, request.profile)
         return AnalyzeResponse(
             model_version=self.version,
             segments=align_segments(segments),
@@ -816,7 +824,8 @@ class HeuristicScorer(Scorer):
                 summary=_summary(reviews, request.preferences),
                 strengths=_strengths(reviews),
                 improvements=_improvements(reviews),
-                reflection_questions=reflection_questions(reviews, reciprocity, request.preferences, request.profile),
+                reflection_questions=[p.text for p in probes],
+                probes=probes,
                 patterns=detected,
                 trajectory=compute_trajectory(
                     request.prior_state.open_patterns if request.prior_state else [], detected),

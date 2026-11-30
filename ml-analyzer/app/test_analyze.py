@@ -568,18 +568,21 @@ def test_reflection_questions_turn_inward_without_directing() -> None:
             Message(position=1, sender="match", body="fine"),
         ]
     )
-    assert reflection_questions(reviews, [], None) == [
+    assert [p.text for p in reflection_questions(reviews, [], None)] == [
         "Setting how they responded aside for a moment: did you actually enjoy this conversation?"
     ]
     assert reflection_questions(reviews, [], "   \n") == reflection_questions(reviews, [], None)
 
     full = reflection_questions(reviews, ["You sent 3 messages in this conversation and none came back."], "a fellow climber")
     assert len(full) == 3
-    assert full[1] == "Were you putting in more effort than they were, and did that feel okay to you?"
-    assert full[2].startswith("You said you are looking for: a fellow climber.")
+    assert full[0].kind == "feeling-surface"
+    assert full[1].text == "Were you putting in more effort than they were, and did that feel okay to you?"
+    assert full[1].kind == "pattern-probe"
+    assert full[2].text.startswith("You said you are looking for: a fellow climber.")
+    assert full[2].kind == "want-check"
     for question in full:
-        lowered = question.lower()
-        assert question.endswith("?")
+        lowered = question.text.lower()
+        assert question.text.endswith("?")
         assert "ask" not in lowered and "say" not in lowered and "you should" not in lowered and "reject" not in lowered
 
     assert reflection_questions([], ["a pattern"], "prefs") == []

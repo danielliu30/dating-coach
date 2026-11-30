@@ -16,6 +16,7 @@ from app.scoring.heuristic import HeuristicScorer
 from app.scoring.base import untrusted_block
 from app.scoring.llm import (
     LIST_LIMITS,
+    PROBE_LIMIT,
     SYSTEM_PROMPT,
     LLMScorer,
     citation_sources,
@@ -258,7 +259,7 @@ def test_parse_strips_fences_and_clamps_scores() -> None:
 
 def test_output_token_budget_grows_with_segments() -> None:
     """Each segment adds a fixed allowance on top of an overall block sized for every LIST_LIMITS item."""
-    overall = 250 + 75 * sum(LIST_LIMITS.values())
+    overall = 250 + 75 * (sum(LIST_LIMITS.values()) + PROBE_LIMIT)
     assert output_token_budget(1, (), cap=100_000) == overall + 150
     assert output_token_budget(25, (), cap=100_000) == overall + 25 * 150
     assert output_token_budget(26, (), cap=100_000) - output_token_budget(25, (), cap=100_000) == 150
