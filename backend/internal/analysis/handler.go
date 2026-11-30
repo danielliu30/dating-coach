@@ -32,6 +32,7 @@ func (h *Handler) Routes() http.Handler {
 	r.Post("/conversations", h.submit)
 	r.Get("/conversations", h.listConversations)
 	r.Get("/conversations/{conversationID}/result", h.latestResult)
+	r.Get("/conversations/{conversationID}/messages", h.messages)
 	r.Post("/conversations/{conversationID}/reanalyze", h.reanalyze)
 	r.Post("/conversations/{conversationID}/label", h.label)
 	r.Get("/results/{analysisID}", h.result)
@@ -136,6 +137,25 @@ func (h *Handler) latestResult(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, result)
+}
+
+// messages handles GET /conversations/{conversationID}/messages: the stored
+// transcript, so clients can show the original text an analysis scored.
+func (h *Handler) messages(w http.ResponseWriter, r *http.Request) {
+	principal, ok := principalOf(w, r)
+	if !ok {
+		return
+	}
+	conversationID, ok := pathUUID(w, r, "conversationID")
+	if !ok {
+		return
+	}
+	messages, err := h.svc.Messages(r.Context(), conversationID, principal.UserID)
+	if err != nil {
+		respondErr(w, err, "could not load transcript")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"messages": messages})
 }
 
 // label handles POST /conversations/{conversationID}/label, recording the

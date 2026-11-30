@@ -98,6 +98,14 @@ type Conversation struct {
 	CreatedAt string `json:"created_at"`
 }
 
+// TranscriptMessage is one stored line of a submitted conversation, in order.
+type TranscriptMessage struct {
+	Position int32  `json:"position"`
+	Sender   string `json:"sender"`
+	Body     string `json:"body"`
+	SentAt   string `json:"sent_at"`
+}
+
 // resultOf projects an analysis row onto the API shape, formatting timestamps.
 func resultOf(a db.AnalysisResult) Result {
 	out := Result{
@@ -291,6 +299,28 @@ func (s *Service) LatestForConversation(ctx context.Context, conversationID, use
 		return Result{}, fmt.Errorf("get latest analysis: %w", err)
 	}
 	return resultOf(result), nil
+}
+
+// Messages returns the stored transcript of a conversation the user owns, so
+// clients can show the original text an analysis scored.
+func (s *Service) Messages(ctx context.Context, conversationID, userID uuid.UUID) ([]TranscriptMessage, error) {
+	if _, err := s.ownedConversation(ctx, conversationID, userID); err != nil {
+		return nil, err
+	}
+	rows, err := s.queries.ListMessages(ctx, conversationID)
+	if err != nil {
+		return nil, fmt.Errorf("list messages: %w", err)
+	}
+	out := make([]TranscriptMessage, 0, len(rows))
+	for _, m := range rows {
+		out = append(out, TranscriptMessage{
+			Position: m.Position,
+			Sender:   m.Sender,
+			Body:     m.Body,
+			SentAt:   m.SentAt.UTC().Format(time.RFC3339),
+		})
+	}
+	return out, nil
 }
 
 // ListConversations returns a page of the user's submitted conversations.
