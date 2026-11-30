@@ -1,5 +1,6 @@
 import { API_BASE_URL, API_PREFIX } from '../config';
 import type {
+  AnalysisImageInput,
   AnalysisResult,
   AuthSession,
   AvailabilityWindow,
@@ -12,6 +13,7 @@ import type {
   Conversation,
   DatingPhase,
   DatingProfileInput,
+  ImageAnalysisResult,
   Outcome,
   Profile,
   ProfileScore,
@@ -502,6 +504,11 @@ export class ApiClient {
 
   profileScore(signal: AbortSignal) {
     return this.request<ProfileScore>('GET', '/analysis/profile-score', undefined, false, undefined, signal);
+  }
+
+  /** Synchronous photo feedback; the analyzer stores nothing. */
+  analyzeImages(input: { images: AnalysisImageInput[]; preferences?: string }) {
+    return this.request<ImageAnalysisResult>('POST', '/analysis/images', input);
   }
 
   latestResult(conversationID: string) {

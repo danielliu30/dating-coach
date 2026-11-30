@@ -272,6 +272,35 @@ export interface ProfileScore {
   evidence: ProfileScoreSource[];
 }
 
+/** One image for POST /analysis/images: an https URL or inline base64, exactly one set. */
+export interface AnalysisImageInput {
+  url?: string;
+  base64?: string;
+  media_type?: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
+}
+
+export interface ImageAssessment {
+  index: number;
+  /** 0-1: sharp, well lit, well exposed. */
+  clarity_score: number;
+  is_clear: boolean;
+  /** 0-1: the customer is unmistakably the main subject. */
+  subject_focus_score: number;
+  is_customer_focal_point: boolean;
+  feedback: string;
+}
+
+/** Response of POST /analysis/images: per-photo verdicts plus a set-level summary. */
+export interface ImageAnalysisResult {
+  model_version: string;
+  images: ImageAssessment[];
+  overall: {
+    summary: string;
+    strengths: string[];
+    improvements: string[];
+  };
+}
+
 export interface SubmitMessage {
   sender: 'self' | 'match';
   body: string;
