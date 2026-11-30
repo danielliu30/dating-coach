@@ -1085,9 +1085,33 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
 
   /api/v1/analysis/images:
+    get:
+      tags: [analysis]
+      summary: List the caller's stored photo analyses, newest first.
+      operationId: listImageAnalyses
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 25, maximum: 100 }
+        - name: offset
+          in: query
+          description: 1-based page number.
+          schema: { type: integer, default: 1, minimum: 1 }
+      responses:
+        '200':
+          description: Stored photo analyses without image payloads.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [analyses]
+                properties:
+                  analyses:
+                    type: array
+                    items: { $ref: '#/components/schemas/ImageAnalysisSummary' }
     post:
       tags: [analysis]
-      summary: Assess profile photos (clarity, focal point); synchronous, nothing stored.
+      summary: Assess profile photos (clarity, focal point); stored for later viewing.
       operationId: analyzeImages
       requestBody:
         required: true
@@ -1105,11 +1129,30 @@ paths:
                 preferences: { type: string, maxLength: 2000 }
       responses:
         '200':
-          description: Per-photo assessments plus an overall summary.
+          description: The stored analysis — uploaded refs plus per-photo verdicts.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ImageAnalysisResult' }
+              schema: { $ref: '#/components/schemas/ImageAnalysisDetail' }
         '400': { $ref: '#/components/responses/Error' }
+
+  /api/v1/analysis/images/{imageAnalysisID}:
+    get:
+      tags: [analysis]
+      summary: One stored photo analysis including the uploaded image refs.
+      operationId: getImageAnalysis
+      parameters:
+        - name: imageAnalysisID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The stored analysis.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImageAnalysisDetail' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
 
   /api/v1/analysis/transcribe:
     post:
@@ -1639,6 +1682,30 @@ components:
             summary: { type: string }
             strengths: { type: array, items: { type: string } }
             improvements: { type: array, items: { type: string } }
+
+    ImageAnalysisSummary:
+      type: object
+      required: [id, created_at, image_count, summary, model_version]
+      properties:
+        id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        preferences: { type: string }
+        image_count: { type: integer }
+        summary: { type: string }
+        model_version: { type: string }
+
+    ImageAnalysisDetail:
+      type: object
+      required: [id, created_at, images, result]
+      properties:
+        id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        preferences: { type: string }
+        model_version: { type: string }
+        images:
+          type: array
+          items: { $ref: '#/components/schemas/AnalysisImage' }
+        result: { $ref: '#/components/schemas/ImageAnalysisResult' }
 
     TranscribedMessage:
       type: object

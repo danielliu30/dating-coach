@@ -71,7 +71,10 @@ func TestImageAnalysisRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list image analyses: %v", err)
 	}
-	if len(rows) != 1 || rows[0].ID != created.ID || rows[0].ImageCount != 1 || rows[0].Summary != "1 of 1 inspected photos pass." {
+	if len(rows) != 1 || rows[0].ID != created.ID || rows[0].ImageCount != 1 {
 		t.Fatalf("unexpected list row: %+v", rows)
+	}
+	if rows[0].Summary != "1 of 1 inspected photos pass." {
+		t.Fatalf("list summary = %q", rows[0].Summary)
 	}
 }
