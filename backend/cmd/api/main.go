@@ -144,6 +144,7 @@ func run() error {
 		payments:        provider,
 		userLimiter:     auth.NewKeyedRateLimiter(rdb, "ratelimit:user", cfg.APIRateLimit, cfg.APIRateWindow),
 		analysisLimiter: auth.NewKeyedRateLimiter(rdb, "ratelimit:analysis", cfg.AnalysisRateLimit, cfg.AnalysisRateWindow),
+		probeLimiter:    auth.NewKeyedRateLimiter(rdb, "ratelimit:probe", cfg.ProbeRateLimit, cfg.ProbeRateWindow),
 	})
 
 	server := &http.Server{
@@ -190,6 +191,7 @@ type handlers struct {
 	// tests to leave a surface unthrottled.
 	userLimiter     *auth.RateLimiter
 	analysisLimiter *auth.RateLimiter
+	probeLimiter    *auth.RateLimiter
 }
 
 // onlyPOST applies mw to POST requests and leaves other methods unwrapped,
@@ -252,7 +254,11 @@ func newRouter(cfg *config.Config, authenticate func(http.Handler) http.Handler,
 			if h.analysisLimiter != nil {
 				analysisRoutes = onlyPOST(h.analysisLimiter.UserMiddleware, analysisRoutes)
 			}
-			private.Post("/analysis/probe", h.probe.Post)
+			probe := http.HandlerFunc(h.probe.Post)
+			if h.probeLimiter != nil {
+				probe = h.probeLimiter.UserMiddleware(probe).ServeHTTP
+			}
+			private.Post("/analysis/probe", probe)
 			private.Mount("/analysis", analysisRoutes)
 			private.Route("/coach", func(coach chi.Router) {
 				coach.Use(auth.RequireCoach)
