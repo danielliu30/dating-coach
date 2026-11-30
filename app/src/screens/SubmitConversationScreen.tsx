@@ -201,7 +201,7 @@ export default function SubmitConversationScreen({
           <Text style={type.subheading}>Photo feedback</Text>
           <Text style={type.caption}>Pick profile photos and get a verdict on clarity and focus.</Text>
         </View>
-        <Button label="Open" icon="arrow-forward" variant="secondary" onPress={() => navigation.navigate('Photos')} />
+        <Button label="Open photos" icon="arrow-forward" variant="secondary" onPress={() => navigation.navigate('Photos')} />
       </View>
       <View style={styles.history}>
         <IconDisc icon="time-outline" hue="sun" size={40} />
