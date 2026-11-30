@@ -58,10 +58,22 @@ func (h *Handler) postImages(w http.ResponseWriter, r *http.Request) {
 }
 
 func validateImagesInput(in MLImageAnalyzeRequest) error {
-	if len(in.Images) == 0 || len(in.Images) > maxAnalysisImages {
+	if err := validateImageRefs(in.Images); err != nil {
+		return err
+	}
+	if utf8.RuneCountInString(in.Preferences) > maxImagePreferencesChars {
 		return ErrInvalidInput
 	}
-	for _, img := range in.Images {
+	return nil
+}
+
+// validateImageRefs enforces the image-set bounds both image routes share:
+// 1-10 entries, url XOR base64, https-only URLs, whitelisted media types.
+func validateImageRefs(images []MLImageRef) error {
+	if len(images) == 0 || len(images) > maxAnalysisImages {
+		return ErrInvalidInput
+	}
+	for _, img := range images {
 		hasURL := img.URL != ""
 		hasBase64 := img.Base64 != ""
 		if hasURL == hasBase64 {
@@ -76,9 +88,6 @@ func validateImagesInput(in MLImageAnalyzeRequest) error {
 		if img.MediaType != "" && !imageMediaTypes[img.MediaType] {
 			return ErrInvalidInput
 		}
-	}
-	if utf8.RuneCountInString(in.Preferences) > maxImagePreferencesChars {
-		return ErrInvalidInput
 	}
 	return nil
 }

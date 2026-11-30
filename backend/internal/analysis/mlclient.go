@@ -270,6 +270,28 @@ type MLImageAnalyzeResponse struct {
 	Overall      MLImageOverall      `json:"overall"`
 }
 
+// MLTranscribeRequest mirrors ml-analyzer's ChatTranscribeRequest schema.
+type MLTranscribeRequest struct {
+	Images   []MLImageRef `json:"images"`
+	Platform string       `json:"platform,omitempty"`
+}
+
+// MLTranscribedMessage is one chat bubble read off a screenshot; Sender uses
+// the analysis vocabulary (self/match).
+type MLTranscribedMessage struct {
+	Sender string `json:"sender"`
+	Body   string `json:"body"`
+}
+
+// MLTranscribeResponse mirrors ml-analyzer's ChatTranscribeResponse schema;
+// Note/Warning stay pointers so a null from the analyzer round-trips as null.
+type MLTranscribeResponse struct {
+	ModelVersion string                 `json:"model_version"`
+	Messages     []MLTranscribedMessage `json:"messages"`
+	Note         *string                `json:"note"`
+	Warning      *string                `json:"warning"`
+}
+
 // MLProbeRequest is the payload sent to the analyzer's /coach/probe endpoint:
 // the thread for context plus the client's unsent draft. The response is
 // open questions only - there is no suggested-text field anywhere in this
@@ -300,6 +322,17 @@ func (c *MLClient) AnalyzeImages(ctx context.Context, in MLImageAnalyzeRequest) 
 	var out MLImageAnalyzeResponse
 	if err := c.post(ctx, "/analyze/images", in, &out); err != nil {
 		return MLImageAnalyzeResponse{}, err
+	}
+	return out, nil
+}
+
+// TranscribeChat asks the analyzer's /transcribe/chat endpoint to read chat
+// screenshots back into transcript messages; nothing is stored. Errors carry
+// the response snippet like Analyze.
+func (c *MLClient) TranscribeChat(ctx context.Context, in MLTranscribeRequest) (MLTranscribeResponse, error) {
+	var out MLTranscribeResponse
+	if err := c.post(ctx, "/transcribe/chat", in, &out); err != nil {
+		return MLTranscribeResponse{}, err
 	}
 	return out, nil
 }

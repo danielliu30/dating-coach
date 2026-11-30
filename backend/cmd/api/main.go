@@ -134,6 +134,7 @@ func run() error {
 	chatHandler.SetRevocations(denylist)
 	analysisHandler := analysis.NewHandler(analysis.NewService(pg.Pool, pg.Queries, queue), cfg.ProfileScoreEnabled)
 	analysisHandler.SetImages(ml)
+	analysisHandler.SetTranscriber(ml)
 	probeHandler := analysis.NewProbeHandler(ml)
 
 	router := newRouter(cfg, auth.Middleware(issuer, wsTickets, denylist), handlers{
@@ -245,7 +246,7 @@ func newRouter(cfg *config.Config, authenticate func(http.Handler) http.Handler,
 						switch r.URL.Path {
 						case "/api/v1/analysis/conversations":
 							limit = httpx.MaxTranscriptBodyBytes
-						case "/api/v1/analysis/images":
+						case "/api/v1/analysis/images", "/api/v1/analysis/transcribe":
 							limit = httpx.MaxImageBodyBytes
 						}
 					}

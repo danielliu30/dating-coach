@@ -1111,6 +1111,33 @@ paths:
               schema: { $ref: '#/components/schemas/ImageAnalysisResult' }
         '400': { $ref: '#/components/responses/Error' }
 
+  /api/v1/analysis/transcribe:
+    post:
+      tags: [analysis]
+      summary: Read chat screenshots back into transcript messages; synchronous, nothing stored.
+      operationId: transcribeChat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [images]
+              properties:
+                images:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items: { $ref: '#/components/schemas/AnalysisImage' }
+                platform: { type: string, maxLength: 100 }
+      responses:
+        '200':
+          description: Transcript messages read from the screenshots (may be empty with a warning).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChatTranscribeResult' }
+        '400': { $ref: '#/components/responses/Error' }
+
   /api/v1/analysis/results/{analysisID}:
     get:
       tags: [analysis]
@@ -1612,6 +1639,24 @@ components:
             summary: { type: string }
             strengths: { type: array, items: { type: string } }
             improvements: { type: array, items: { type: string } }
+
+    TranscribedMessage:
+      type: object
+      required: [sender, body]
+      properties:
+        sender: { type: string, enum: [self, match] }
+        body: { type: string }
+
+    ChatTranscribeResult:
+      type: object
+      required: [model_version]
+      properties:
+        model_version: { type: string }
+        messages:
+          type: array
+          items: { $ref: '#/components/schemas/TranscribedMessage' }
+        note: { type: string, nullable: true }
+        warning: { type: string, nullable: true }
 
     AnalysisStatus:
       type: string

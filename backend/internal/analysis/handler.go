@@ -18,6 +18,7 @@ type Handler struct {
 	svc                 *Service
 	profileScoreEnabled bool
 	images              ImageAnalyzer
+	transcriber         Transcriber
 }
 
 // NewHandler builds the analysis handler; cmd/api mounts its Routes.
@@ -37,6 +38,9 @@ func (h *Handler) Routes() http.Handler {
 	r.Get("/profile-score", h.profileScore)
 	if h.images != nil {
 		r.Post("/images", h.postImages)
+	}
+	if h.transcriber != nil {
+		r.Post("/transcribe", h.postTranscribe)
 	}
 	return r
 }

@@ -159,6 +159,52 @@ func TestMLClientAnalyzeImagesSurfacesNon200(t *testing.T) {
 	}
 }
 
+func TestMLClientTranscribeChatPostsJSONAndDecodes(t *testing.T) {
+	var gotPath string
+	var got MLTranscribeRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Errorf("decode request: %v", err)
+		}
+		_ = json.NewEncoder(w).Encode(MLTranscribeResponse{
+			ModelVersion: "chat-transcribe-heuristic-v1",
+			Messages:     []MLTranscribedMessage{{Sender: "self", Body: "hey"}},
+		})
+	}))
+	defer srv.Close()
+
+	in := MLTranscribeRequest{
+		Images:   []MLImageRef{{Base64: "aGk=", MediaType: "image/png"}},
+		Platform: "hinge",
+	}
+	out, err := NewMLClient(srv.URL+"/", time.Second).TranscribeChat(context.Background(), in)
+	if err != nil {
+		t.Fatalf("TranscribeChat: %v", err)
+	}
+	if gotPath != "/transcribe/chat" {
+		t.Fatalf("request went to %q", gotPath)
+	}
+	if len(got.Images) != 1 || got.Images[0].Base64 != "aGk=" || got.Platform != "hinge" {
+		t.Fatalf("request body %+v", got)
+	}
+	if out.ModelVersion != "chat-transcribe-heuristic-v1" || len(out.Messages) != 1 || out.Messages[0].Sender != "self" {
+		t.Fatalf("response %+v", out)
+	}
+}
+
+func TestMLClientTranscribeChatSurfacesNon200(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, `{"detail":"bad"}`, http.StatusUnprocessableEntity)
+	}))
+	defer srv.Close()
+
+	_, err := NewMLClient(srv.URL, time.Second).TranscribeChat(context.Background(), MLTranscribeRequest{})
+	if err == nil || !strings.Contains(err.Error(), "422") || !strings.Contains(err.Error(), "bad") {
+		t.Fatalf("got %v, want error carrying status and body snippet", err)
+	}
+}
+
 func TestMLClientAnalyzeSurfacesNon200(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"detail":"bad"}`, http.StatusUnprocessableEntity)

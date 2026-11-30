@@ -149,6 +149,7 @@ func testRouter(t *testing.T, issuer *auth.TokenIssuer) http.Handler {
 	hub := chat.NewHub(nil)
 	analysisHandler := analysis.NewHandler(analysis.NewService(nil, nil, nil), false)
 	analysisHandler.SetImages(stubImageAnalyzer{})
+	analysisHandler.SetTranscriber(stubTranscriber{})
 	return newRouter(
 		&config.Config{Env: "test", CORSOrigins: []string{"*"}},
 		auth.Middleware(issuer, nil, nil),
@@ -192,6 +193,7 @@ func TestPrivateRoutesRejectVerifyScope(t *testing.T) {
 		{http.MethodGet, "/api/v1/analysis/profile-score"},
 		{http.MethodPost, "/api/v1/analysis/conversations"},
 		{http.MethodPost, "/api/v1/analysis/images"},
+		{http.MethodPost, "/api/v1/analysis/transcribe"},
 		// An unparsable id keeps the request in the handler's own validation,
 		// so the unbacked service is never called.
 		{http.MethodPost, "/api/v1/analysis/conversations/not-a-uuid/reanalyze"},
@@ -283,6 +285,15 @@ func (stubImageAnalyzer) AnalyzeImages(_ context.Context, in analysis.MLImageAna
 	}, nil
 }
 
+type stubTranscriber struct{}
+
+func (stubTranscriber) TranscribeChat(_ context.Context, in analysis.MLTranscribeRequest) (analysis.MLTranscribeResponse, error) {
+	return analysis.MLTranscribeResponse{
+		ModelVersion: "chat-transcribe-heuristic-v1",
+		Messages:     []analysis.MLTranscribedMessage{{Sender: "self", Body: "hey"}},
+	}, nil
+}
+
 // TestImagesRouteMounted pins /api/v1/analysis/images: authenticated, reaches
 // the analyzer seam, and a verify-scoped token is rejected like every private route.
 func TestImagesRouteMounted(t *testing.T) {
@@ -304,6 +315,33 @@ func TestImagesRouteMounted(t *testing.T) {
 
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/v1/analysis/images", strings.NewReader(`{"images":[{"base64":"aGk="}]}`))
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated: status=%d", rec.Code)
+	}
+}
+
+// TestTranscribeRouteMounted pins /api/v1/analysis/transcribe: authenticated,
+// reaches the analyzer seam, and a verify-scoped token is rejected.
+func TestTranscribeRouteMounted(t *testing.T) {
+	issuer := auth.NewTokenIssuer("test-secret")
+	router := testRouter(t, issuer)
+	sessionToken, _, err := issuer.Issue(uuid.New(), "user@example.com", auth.RoleUser, auth.ScopeSession, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/analysis/transcribe", strings.NewReader(`{"images":[{"base64":"aGk="}],"platform":"hinge"}`))
+	req.Header.Set("Authorization", "Bearer "+sessionToken)
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "chat-transcribe-heuristic-v1") {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/analysis/transcribe", strings.NewReader(`{"images":[{"base64":"aGk="}]}`))
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated: status=%d", rec.Code)
