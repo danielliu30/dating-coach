@@ -50,8 +50,10 @@ type Config struct {
 	LoginFailureLimit  int
 	LoginFailureWindow time.Duration
 
-	MLServiceURL        string
-	MLServiceTimeout    time.Duration
+	MLServiceURL     string
+	MLServiceTimeout time.Duration
+	// LLMDailyTokenBudget caps LLM completion tokens per UTC day; 0 unmetered.
+	LLMDailyTokenBudget int
 	ProfileScoreEnabled bool
 
 	AnalysisQueue        string
@@ -189,6 +191,7 @@ func Load() (*Config, error) {
 		LoginFailureLimit:         envInt("LOGIN_FAILURE_LIMIT", 10),
 		LoginFailureWindow:        envDuration("LOGIN_FAILURE_WINDOW", 15*time.Minute),
 		MLServiceURL:              env("ML_SERVICE_URL", "http://localhost:8000"),
+		LLMDailyTokenBudget:       envInt("LLM_DAILY_TOKEN_BUDGET", 0),
 		MLServiceTimeout:          envDuration("ML_SERVICE_TIMEOUT", 60*time.Second),
 		ProfileScoreEnabled:       envBool("PROFILE_SCORE_ENABLED", false),
 		AnalysisQueue:             env("ANALYSIS_QUEUE", "conversation.analysis"),
