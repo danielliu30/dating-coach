@@ -393,9 +393,9 @@ def test_heuristic_effort_question_keys_off_reciprocity_only() -> None:
     assert reciprocity_patterns(request.messages) == []
     assert response.overall.patterns == repeated_question_patterns(request.messages)
     assert len(response.overall.patterns) == 1
-    assert response.overall.reflection_questions == reflection_questions(
-        review_self_messages(request.messages), [], request.preferences
-    )
+    assert response.overall.reflection_questions == [
+        p.text for p in reflection_questions(review_self_messages(request.messages), [], request.preferences)
+    ]
 
 
 def test_conversation_patterns_stay_empty_for_a_short_even_exchange() -> None:
