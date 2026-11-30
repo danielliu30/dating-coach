@@ -30,6 +30,7 @@ from ..schemas import (
     Overall,
     Segment,
     SimilarConversation,
+    TokenUsage,
     UserProfile,
     profile_label,
 )
@@ -165,12 +166,17 @@ class LLMScorer(Scorer):
         )
 
         try:
-            raw = await self._complete(prompt, max_tokens)
+            raw, prompt_tokens, completion_tokens = await self._complete(prompt, max_tokens)
             response = self._parse(
                 raw, boundaries, citation_sources(request.messages), request.match_name, request.focus_areas, request.prior_state
             )
             if request.similar_conversations:
                 response.model_version += "+rag"
+            response.token_usage = TokenUsage(
+                prompt_tokens=prompt_tokens if isinstance(prompt_tokens, int) else len(prompt) // 4,
+                completion_tokens=completion_tokens if isinstance(completion_tokens, int) else len(raw) // 4,
+                source="provider" if isinstance(prompt_tokens, int) and isinstance(completion_tokens, int) else "estimated",
+            )
             return response
         except Exception:  # noqa: BLE001 - degrade instead of failing the job
             logger.exception("llm scoring failed, falling back to heuristic scorer")
@@ -212,7 +218,11 @@ class LLMScorer(Scorer):
                     },
                 )
                 response.raise_for_status()
-                return response.json()["content"][0]["text"]
+                body = response.json()
+                usage = body.get("usage")
+                prompt_tokens = usage.get("input_tokens") if isinstance(usage, dict) else None
+                completion_tokens = usage.get("output_tokens") if isinstance(usage, dict) else None
+                return body["content"][0]["text"], prompt_tokens, completion_tokens
 
             # OpenAI-compatible (OpenAI, Azure-compatible gateways, Ollama, vLLM).
             response = await client.post(
@@ -230,7 +240,11 @@ class LLMScorer(Scorer):
                 },
             )
             response.raise_for_status()
-            return response.json()["choices"][0]["message"]["content"]
+            body = response.json()
+            usage = body.get("usage")
+            prompt_tokens = usage.get("prompt_tokens") if isinstance(usage, dict) else None
+            completion_tokens = usage.get("completion_tokens") if isinstance(usage, dict) else None
+            return body["choices"][0]["message"]["content"], prompt_tokens, completion_tokens
 
     def _parse(
         self,
