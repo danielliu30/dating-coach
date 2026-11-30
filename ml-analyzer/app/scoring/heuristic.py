@@ -27,7 +27,7 @@ from ..schemas import (
     Segment,
     UserProfile,
 )
-from .base import Scorer, _parse_sent_at, align_segments, chunk, clamp, label_for
+from .base import Scorer, _parse_sent_at, align_segments, chunk, clamp, compute_trajectory, label_for
 
 OPEN_QUESTION = re.compile(r"\b(what|why|how|where|when|which|who)\b", re.IGNORECASE)
 # A question mark closing a sentence anywhere in the text (merged bubbles keep theirs mid-body).
@@ -806,6 +806,7 @@ class HeuristicScorer(Scorer):
 
         overall_score = clamp(statistics.fmean(r.score for r in reviews)) if reviews else 0.5
         reciprocity = reciprocity_patterns(request.messages)
+        detected = conversation_patterns(request.messages)
 
         return AnalyzeResponse(
             model_version=self.version,
@@ -816,7 +817,9 @@ class HeuristicScorer(Scorer):
                 strengths=_strengths(reviews),
                 improvements=_improvements(reviews),
                 reflection_questions=reflection_questions(reviews, reciprocity, request.preferences, request.profile),
-                patterns=conversation_patterns(request.messages),
+                patterns=detected,
+                trajectory=compute_trajectory(
+                    request.prior_state.open_patterns if request.prior_state else [], detected),
                 goal_scores=goal_scores(reviews, request.messages, request.focus_areas),
             ),
         )

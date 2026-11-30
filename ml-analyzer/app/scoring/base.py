@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import re
 import statistics
 from abc import ABC, abstractmethod
 from datetime import datetime, timezone
-from typing import List, Optional, Protocol, Sequence, Tuple
+from typing import Dict, List, Literal, Optional, Protocol, Sequence, Tuple
 
 from ..schemas import AnalyzeRequest, AnalyzeResponse, Message, Segment, SegmentLabel
 
@@ -163,3 +164,33 @@ def untrusted_block(text: str) -> str:
     if not text.strip():
         return ""
     return f"<untrusted_data>\n{text}\n</untrusted_data>"
+
+
+_FINGERPRINT_NOISE = re.compile(r"[\d\W_]+")
+
+
+def pattern_fingerprint(pattern: str) -> str:
+    """Stable identity of a pattern string across analyses.
+
+    Pattern text embeds the counts of its day ("You wrote about 3x as many
+    words"), so the same behaviour scores a different sentence each time.
+    Stripping digits and punctuation leaves the behaviour's name - close
+    enough for a recurrence check, which is all ``trajectory`` needs.
+    """
+    return _FINGERPRINT_NOISE.sub(" ", pattern.lower()).strip()
+
+
+def compute_trajectory(
+    open_patterns: Sequence[str], detected_patterns: Sequence[str]
+) -> Dict[str, "Literal['improving', 'stable', 'recurring', 'resolved']"]:
+    """Per prior open pattern: ``recurring`` when it appears again in this
+    analysis, ``resolved`` when it does not.
+
+    Deterministic and backend-agnostic - the field is computed, never model
+    output, so a scorer cannot mislabel its own recurrence.
+    """
+    detected = {pattern_fingerprint(p) for p in detected_patterns}
+    return {
+        p: "recurring" if pattern_fingerprint(p) in detected else "resolved"
+        for p in open_patterns
+    }

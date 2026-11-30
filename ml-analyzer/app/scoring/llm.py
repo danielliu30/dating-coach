@@ -24,6 +24,7 @@ from ..schemas import (
     DATING_STYLE_LABELS,
     AnalyzeRequest,
     AnalyzeResponse,
+    CoachingState,
     GoalScore,
     Message,
     Overall,
@@ -32,7 +33,7 @@ from ..schemas import (
     UserProfile,
     profile_label,
 )
-from .base import Scorer, UNTRUSTED_NOTE, align_segments, chunk, clamp, transcript, untrusted, untrusted_block
+from .base import Scorer, UNTRUSTED_NOTE, align_segments, chunk, clamp, compute_trajectory, transcript, untrusted, untrusted_block
 from .heuristic import HeuristicScorer, review_self_messages
 
 logger = logging.getLogger(__name__)
@@ -166,7 +167,7 @@ class LLMScorer(Scorer):
         try:
             raw = await self._complete(prompt, max_tokens)
             response = self._parse(
-                raw, boundaries, citation_sources(request.messages), request.match_name, request.focus_areas
+                raw, boundaries, citation_sources(request.messages), request.match_name, request.focus_areas, request.prior_state
             )
             if request.similar_conversations:
                 response.model_version += "+rag"
@@ -187,6 +188,7 @@ class LLMScorer(Scorer):
             f"{focus_area_spec(request.focus_areas)}"
             f"{untrusted_block(profile_spec(request.profile))}"
             f"{untrusted_block(similar_spec(request.similar_conversations))}"
+            f"{prior_state_spec(request.prior_state)}"
             f"Use exactly these segment boundaries (start-end message positions): {segment_spec}\n\n"
             f"Transcript (context only, review just the self lines):\n{untrusted_block(transcript(request.messages, flatten=True))}\n\n"
             f"Customer messages to review, with the reply each one drew:\n{untrusted_block(self_message_digest(request.messages))}"
@@ -237,6 +239,7 @@ class LLMScorer(Scorer):
         sources: Sequence[str] = (),
         match_name: Optional[str] = None,
         focus_areas: Sequence[str] = (),
+        prior_state: Optional[CoachingState] = None,
     ) -> AnalyzeResponse:
         payload: Dict[str, Any] = json.loads(_strip_fences(raw))
         by_boundary: Dict[tuple[int, int], Segment] = {}
@@ -284,6 +287,8 @@ class LLMScorer(Scorer):
                 reflection_questions=reflection_questions,
                 patterns=patterns,
                 goal_scores=goal_scores,
+                trajectory=compute_trajectory(
+                    prior_state.open_patterns if prior_state else [], patterns),
             ),
         )
 
@@ -357,6 +362,25 @@ def similar_spec(similar: list[SimilarConversation]) -> str:
         "recurring):"
     ]
     lines += [f"[{index}] {_one_line(item.content)}" for index, item in enumerate(similar, start=1)]
+    return "\n".join(lines) + "\n"
+
+
+def prior_state_spec(prior_state: Optional[CoachingState]) -> str:
+    """Render the client's coaching memory for the user prompt, or empty for a first assessment.
+
+    Open patterns are context, not instructions: the scorer should name a
+    recurrence plainly rather than rediscover the behaviour. Content is our
+    own previously generated coaching output, but it is still collapsed to
+    one line per entry so it cannot break the prompt layout.
+    """
+    if not prior_state or not prior_state.open_patterns:
+        return ""
+    lines = [
+        "Prior coaching state: these patterns were already flagged to this customer in earlier "
+        "analyses. If one recurs in this conversation, say so plainly in the patterns list - "
+        "recurrence is the finding. Do not re-explain ones that do not appear:",
+    ]
+    lines += [f"- {_one_line(p)}" for p in prior_state.open_patterns]
     return "\n".join(lines) + "\n"
 
 
@@ -446,7 +470,7 @@ def self_message_digest(messages: Sequence[Message]) -> str:
             lines.append(f"{label}\n    -> no reply recorded in this transcript")
         else:
             lines.append(f"{label}\n    -> {review.outcome.replace('_', ' ')}: {review.reply.body}")
-    return "\n".join(lines) or "(none of the messages are from the customer)"
+    return "\n".join(lines) + "\n"
 
 
 def _strip_fences(raw: str) -> str:
