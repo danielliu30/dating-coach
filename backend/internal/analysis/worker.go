@@ -179,10 +179,26 @@ func (w *Worker) coachingState(ctx context.Context, userID uuid.UUID, owner db.U
 			}
 		}
 	}
+	for _, row := range rows {
+		var goalScores []MLGoalScoreScore
+		if err := json.Unmarshal(row.GoalScores, &goalScores); err != nil {
+			continue
+		}
+		for _, gs := range goalScores {
+			// Rows are newest-first: the first score seen per pillar is the
+			// client's latest - the arc's comparison point.
+			if state.PriorGoalScores == nil {
+				state.PriorGoalScores = map[string]float64{}
+			}
+			if _, ok := state.PriorGoalScores[gs.Goal]; !ok {
+				state.PriorGoalScores[gs.Goal] = gs.Score
+			}
+		}
+	}
 	if len(rows) > 0 {
 		state.LastAssessedAt = rows[0].CreatedAt.UTC().Format(time.RFC3339)
 	}
-	if len(state.OpenPatterns) == 0 && len(state.FocusAreas) == 0 && len(state.OpenReps) == 0 {
+	if len(state.OpenPatterns) == 0 && len(state.FocusAreas) == 0 && len(state.OpenReps) == 0 && len(state.PriorGoalScores) == 0 {
 		return nil // a first assessment takes the untailored path
 	}
 	return state

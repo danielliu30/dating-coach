@@ -214,6 +214,26 @@ func TestMLRequestPriorStateWireFormat(t *testing.T) {
 	}
 }
 
+func TestMLCoachingStatePriorGoalScoresWireFormat(t *testing.T) {
+	with, err := json.Marshal(MLCoachingState{
+		OpenPatterns:    []string{"p1"},
+		PriorGoalScores: map[string]float64{"agency": 0.8},
+	})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if !strings.Contains(string(with), `"prior_goal_scores":{"agency":0.8}`) {
+		t.Fatalf("prior_goal_scores missing from %s", with)
+	}
+	without, err := json.Marshal(MLCoachingState{OpenPatterns: []string{"p1"}})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if strings.Contains(string(without), "prior_goal_scores") {
+		t.Fatalf("empty prior_goal_scores should be omitted, got %s", without)
+	}
+}
+
 func TestMLOverallRoundTripsTrajectory(t *testing.T) {
 	var overall MLOverall
 	if err := json.Unmarshal(
