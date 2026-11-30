@@ -19,6 +19,7 @@ import SignInScreen from '../screens/SignInScreen';
 import ForgotPasswordScreen from '../screens/ForgotPasswordScreen';
 import SignUpScreen from '../screens/SignUpScreen';
 import PhotoFeedbackScreen from '../screens/PhotoFeedbackScreen';
+import PhotoResultScreen from '../screens/PhotoResultScreen';
 import SubmitConversationScreen from '../screens/SubmitConversationScreen';
 import ThreadsScreen from '../screens/ThreadsScreen';
 import VerifyEmailScreen from '../screens/VerifyEmailScreen';
@@ -41,7 +42,7 @@ const linking: LinkingOptions<RootTabParams> = {
       Coaches: { screens: { CoachList: 'coaches', CoachDetail: 'coaches/:coachID' } },
       Sessions: 'sessions',
       Chats: { screens: { Threads: 'chats', Chat: 'chats/:threadID' } },
-      Analyse: { screens: { Submit: 'analyse', Photos: 'analyse/photos', History: 'analyse/history', Result: 'analyse/:analysisID' } },
+      Analyse: { screens: { Submit: 'analyse', Photos: 'analyse/photos', PhotoResult: 'analyse/photo-analyses/:imageAnalysisID', History: 'analyse/history', Result: 'analyse/:analysisID' } },
       Dashboard: 'dashboard',
       Profile: 'profile',
       Account: 'account',
@@ -116,6 +117,12 @@ function AnalysisNavigator(): React.ReactElement {
     <AnalysisStack.Navigator screenOptions={stackOptions}>
       <AnalysisStack.Screen name="Submit" component={SubmitConversationScreen} options={{ headerShown: false }} />
       <AnalysisStack.Screen name="Photos" component={PhotoFeedbackScreen} options={{ title: 'Photo feedback' }} />
+      <AnalysisStack.Screen
+        name="PhotoResult"
+        component={PhotoResultScreen}
+        getId={({ params }) => params?.imageAnalysisID}
+        options={{ title: 'Photo feedback' }}
+      />
       <AnalysisStack.Screen name="History" component={AnalysisHistoryScreen} options={{ title: 'Past analyses' }} />
       <AnalysisStack.Screen
         name="Result"

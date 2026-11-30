@@ -6,11 +6,12 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { api } from '../api/client';
 import type { AnalysisImageInput, ImageAnalysisResult } from '../api/types';
+import { ImageVerdicts } from '../components/ImageVerdicts';
 import { MAX_ANALYSIS_IMAGES, mediaTypeFor, type MediaType } from '../images';
 import { IconDisc, PageHeader, SectionHeader, StatRow, StatTile } from '../components/kit';
-import { Badge, Button, Field, ScoreBar, Screen } from '../components/ui';
+import { Button, Field, Screen } from '../components/ui';
 import type { AnalysisStackParams } from '../navigation/types';
-import { colors, fonts, radii, shared, type } from '../theme';
+import { colors, radii, shared, type } from '../theme';
 
 interface PickedPhoto {
   uri: string;
@@ -71,8 +72,6 @@ export default function PhotoFeedbackScreen({
     }
   };
 
-  const clearScore = (score: number) => `${Math.round(Math.max(0, Math.min(1, score)) * 100)}%`;
-
   return (
     <Screen>
       <PageHeader
@@ -116,56 +115,7 @@ export default function PhotoFeedbackScreen({
         <Button label="Choose photos" icon="images-outline" variant="secondary" onPress={pick} disabled={busy || photos.length >= MAX_ANALYSIS_IMAGES} />
         <Button label="Get feedback" icon="sparkles-outline" onPress={submit} loading={busy} />
       </View>
-      {result ? (
-        <View style={{ gap: 12 }}>
-          <View style={shared.card}>
-            <SectionHeader title="The set" caption={`model ${result.model_version}`} icon="albums-outline" hue="rose" />
-            <Text style={type.body}>{result.overall.summary}</Text>
-            {result.overall.strengths.length > 0 ? (
-              <View style={{ gap: 4 }}>
-                {result.overall.strengths.map((s) => (
-                  <Text key={s} style={type.caption}>· {s}</Text>
-                ))}
-              </View>
-            ) : null}
-            {result.overall.improvements.length > 0 ? (
-              <View style={{ gap: 4 }}>
-                {result.overall.improvements.map((s) => (
-                  <Text key={s} style={type.caption}>· {s}</Text>
-                ))}
-              </View>
-            ) : null}
-          </View>
-          {result.images.map((img) => (
-            <View key={img.index} style={shared.card}>
-              <View style={styles.resultHeader}>
-                <Text style={type.subheading}>Photo {img.index + 1}</Text>
-                <View style={styles.badges}>
-                  {img.is_clear ? <Badge text="Clear" tone={colors.engaging} /> : <Badge text="Soft" tone={colors.neutral} />}
-                  {img.is_customer_focal_point ? (
-                    <Badge text="You're the subject" tone={colors.sageDeep} />
-                  ) : (
-                    <Badge text="Check the focus" tone={colors.neutral} />
-                  )}
-                </View>
-              </View>
-              <View style={{ gap: 8 }}>
-                <View style={styles.scoreRow}>
-                  <Text style={type.caption}>Clarity</Text>
-                  <ScoreBar score={img.clarity_score} />
-                  <Text style={styles.scoreValue}>{clearScore(img.clarity_score)}</Text>
-                </View>
-                <View style={styles.scoreRow}>
-                  <Text style={type.caption}>Focal point</Text>
-                  <ScoreBar score={img.subject_focus_score} />
-                  <Text style={styles.scoreValue}>{clearScore(img.subject_focus_score)}</Text>
-                </View>
-              </View>
-              <Text style={type.body}>{img.feedback}</Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
+      {result ? <ImageVerdicts result={result} /> : null}
     </Screen>
   );
 }
@@ -193,8 +143,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  resultHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
-  badges: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
-  scoreRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  scoreValue: { fontFamily: fonts.sansBold, fontSize: 13, color: colors.text, minWidth: 34, textAlign: 'right' },
 });

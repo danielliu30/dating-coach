@@ -46,7 +46,7 @@ const result = {
   created_at: '2030-01-01T00:00:00Z',
   preferences: '',
   model_version: 'img-v1',
-  images: [{ base64: 'aGVsbG8=', media_type: 'image/jpeg' }],
+  images: [{ base64: 'aGVsbG8=', media_type: 'image/jpeg' as const }],
   result: verdict,
 };
 
