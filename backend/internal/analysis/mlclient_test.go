@@ -112,6 +112,53 @@ func TestMLClientEmbedSurfacesNon200(t *testing.T) {
 	}
 }
 
+func TestMLClientAnalyzeImagesPostsJSONAndDecodes(t *testing.T) {
+	var gotPath string
+	var got MLImageAnalyzeRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Errorf("decode request: %v", err)
+		}
+		_ = json.NewEncoder(w).Encode(MLImageAnalyzeResponse{
+			ModelVersion: "image-heuristic-v1",
+			Images:       []MLImageAssessment{{Index: 0, ClarityScore: 0.8, IsClear: true}},
+			Overall:      MLImageOverall{Summary: "ok"},
+		})
+	}))
+	defer srv.Close()
+
+	in := MLImageAnalyzeRequest{
+		Images:      []MLImageRef{{Base64: "aGk=", MediaType: "image/png"}},
+		Preferences: "hiking",
+	}
+	out, err := NewMLClient(srv.URL+"/", time.Second).AnalyzeImages(context.Background(), in)
+	if err != nil {
+		t.Fatalf("AnalyzeImages: %v", err)
+	}
+	if gotPath != "/analyze/images" {
+		t.Fatalf("request went to %q", gotPath)
+	}
+	if len(got.Images) != 1 || got.Images[0].Base64 != "aGk=" || got.Preferences != "hiking" {
+		t.Fatalf("request body %+v", got)
+	}
+	if out.ModelVersion != "image-heuristic-v1" || out.Overall.Summary != "ok" {
+		t.Fatalf("response %+v", out)
+	}
+}
+
+func TestMLClientAnalyzeImagesSurfacesNon200(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, `{"detail":"bad"}`, http.StatusUnprocessableEntity)
+	}))
+	defer srv.Close()
+
+	_, err := NewMLClient(srv.URL, time.Second).AnalyzeImages(context.Background(), MLImageAnalyzeRequest{})
+	if err == nil || !strings.Contains(err.Error(), "422") || !strings.Contains(err.Error(), "bad") {
+		t.Fatalf("got %v, want error carrying status and body snippet", err)
+	}
+}
+
 func TestMLClientAnalyzeSurfacesNon200(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"detail":"bad"}`, http.StatusUnprocessableEntity)

@@ -147,6 +147,8 @@ func testRouter(t *testing.T, issuer *auth.TokenIssuer) http.Handler {
 	t.Helper()
 
 	hub := chat.NewHub(nil)
+	analysisHandler := analysis.NewHandler(analysis.NewService(nil, nil, nil), false)
+	analysisHandler.SetImages(stubImageAnalyzer{})
 	return newRouter(
 		&config.Config{Env: "test", CORSOrigins: []string{"*"}},
 		auth.Middleware(issuer, nil, nil),
@@ -154,7 +156,7 @@ func testRouter(t *testing.T, issuer *auth.TokenIssuer) http.Handler {
 			auth:     auth.NewHandler(auth.NewService(nil, nil, issuer, nil, 4, "", nil, nil, nil, nil, 15*time.Minute, 30*time.Minute, time.Hour), auth.NewRateLimiter(nil, 100, time.Minute)),
 			coaching: coaching.NewHandler(coaching.NewService(nil, nil, payments.Disabled{}, 15*time.Minute, "", "", nil), nil),
 			chat:     chat.NewHandler(chat.NewService(nil, hub), hub, nil, []string{"*"}),
-			analysis: analysis.NewHandler(analysis.NewService(nil, nil, nil), false),
+			analysis: analysisHandler,
 			probe:    analysis.NewProbeHandler(stubProber{}),
 		},
 	)
@@ -189,6 +191,7 @@ func TestPrivateRoutesRejectVerifyScope(t *testing.T) {
 		{http.MethodGet, "/api/v1/analysis/conversations"},
 		{http.MethodGet, "/api/v1/analysis/profile-score"},
 		{http.MethodPost, "/api/v1/analysis/conversations"},
+		{http.MethodPost, "/api/v1/analysis/images"},
 		// An unparsable id keeps the request in the handler's own validation,
 		// so the unbacked service is never called.
 		{http.MethodPost, "/api/v1/analysis/conversations/not-a-uuid/reanalyze"},
@@ -269,6 +272,42 @@ type stubProber struct{}
 
 func (stubProber) CoachProbe(_ context.Context, in analysis.MLProbeRequest) (analysis.MLProbeResponse, error) {
 	return analysis.MLProbeResponse{ModelVersion: "v1", Probes: []analysis.MLProbe{{Kind: "before-you-send", Text: "q?"}}}, nil
+}
+
+type stubImageAnalyzer struct{}
+
+func (stubImageAnalyzer) AnalyzeImages(_ context.Context, in analysis.MLImageAnalyzeRequest) (analysis.MLImageAnalyzeResponse, error) {
+	return analysis.MLImageAnalyzeResponse{
+		ModelVersion: "image-heuristic-v1",
+		Images:       []analysis.MLImageAssessment{{Index: 0, ClarityScore: 0.8, IsClear: true}},
+	}, nil
+}
+
+// TestImagesRouteMounted pins /api/v1/analysis/images: authenticated, reaches
+// the analyzer seam, and a verify-scoped token is rejected like every private route.
+func TestImagesRouteMounted(t *testing.T) {
+	issuer := auth.NewTokenIssuer("test-secret")
+	router := testRouter(t, issuer)
+	sessionToken, _, err := issuer.Issue(uuid.New(), "user@example.com", auth.RoleUser, auth.ScopeSession, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/analysis/images", strings.NewReader(`{"images":[{"base64":"aGk="}]}`))
+	req.Header.Set("Authorization", "Bearer "+sessionToken)
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "image-heuristic-v1") {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/analysis/images", strings.NewReader(`{"images":[{"base64":"aGk="}]}`))
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated: status=%d", rec.Code)
+	}
 }
 
 // TestProbeRouteMounted pins /api/v1/analysis/probe: authenticated, reaches the
