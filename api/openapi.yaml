@@ -1018,6 +1018,28 @@ paths:
               schema: { $ref: '#/components/schemas/AnalysisResult' }
         '404': { $ref: '#/components/responses/Error' }
 
+  /api/v1/analysis/conversations/{conversationID}/messages:
+    get:
+      tags: [analysis]
+      summary: Stored transcript of a conversation, in order.
+      operationId: conversationMessages
+      parameters:
+        - $ref: '#/components/parameters/ConversationID'
+      responses:
+        '200':
+          description: The messages the analysis scored.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [messages]
+                properties:
+                  messages:
+                    type: array
+                    items: { $ref: '#/components/schemas/TranscriptMessage' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
   /api/v1/analysis/conversations/{conversationID}/reanalyze:
     post:
       tags: [analysis]
@@ -1539,6 +1561,15 @@ components:
       type: object
       required: [sender, body]
       properties:
+        sender: { type: string, enum: [self, match] }
+        body: { type: string }
+        sent_at: { type: string, format: date-time }
+
+    TranscriptMessage:
+      type: object
+      required: [position, sender, body, sent_at]
+      properties:
+        position: { type: integer }
         sender: { type: string, enum: [self, match] }
         body: { type: string }
         sent_at: { type: string, format: date-time }
