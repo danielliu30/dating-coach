@@ -62,7 +62,8 @@ export default function PhotoFeedbackScreen({
     setError(null);
     try {
       const images: AnalysisImageInput[] = photos.map((p) => ({ base64: p.base64, media_type: p.mediaType }));
-      setResult(await api.analyzeImages({ images, preferences: preferences.trim() || undefined }));
+      const detail = await api.analyzeImages({ images, preferences: preferences.trim() || undefined });
+      setResult(detail.result);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'could not analyze photos');
     } finally {
