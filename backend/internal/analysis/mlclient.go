@@ -44,10 +44,29 @@ type MLRequest struct {
 // already been told about themselves, so the scorer names recurrences instead
 // of rediscovering them.
 type MLCoachingState struct {
-	OpenPatterns   []string          `json:"open_patterns,omitempty"`
-	FocusAreas     []string          `json:"focus_areas,omitempty"`
-	LastAssessedAt string            `json:"last_assessed_at,omitempty"`
-	Trend          map[string]string `json:"trend,omitempty"`
+	OpenPatterns    []string           `json:"open_patterns,omitempty"`
+	OpenReps        []MLRep            `json:"open_reps,omitempty"`
+	PriorGoalScores map[string]float64 `json:"prior_goal_scores,omitempty"`
+	FocusAreas      []string           `json:"focus_areas,omitempty"`
+	LastAssessedAt  string             `json:"last_assessed_at,omitempty"`
+	Trend           map[string]string  `json:"trend,omitempty"`
+}
+
+// MLRep mirrors ml-analyzer's Rep: an agency-safe drill assigned on a flagged
+// pattern, verified on later analyses. Only non-terminal reps (assigned,
+// in_progress) are carried into prior_state.
+type MLRep struct {
+	Pattern         string `json:"pattern"`
+	Constraint      string `json:"constraint"`
+	VerifyPositions int    `json:"verify_positions,omitempty"`
+	Status          string `json:"status"`
+}
+
+// MLGoalScoreScore is the subset of an analyzer goal_score entry the digest
+// needs: the pillar key and its score.
+type MLGoalScoreScore struct {
+	Goal  string  `json:"goal"`
+	Score float64 `json:"score"`
 }
 
 // MLSimilarConversation mirrors the analyzer's similar_conversations entry:

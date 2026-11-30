@@ -483,7 +483,9 @@ func (q *Queries) ListProfileEvidenceCandidates(ctx context.Context, arg ListPro
 }
 
 const listRecentPatternsForUser = `-- name: ListRecentPatternsForUser :many
-SELECT a.created_at, (a.overall->'patterns')::jsonb AS patterns
+SELECT a.created_at, (a.overall->'patterns')::jsonb AS patterns,
+       (a.overall->'reps')::jsonb AS reps,
+       (a.overall->'goal_scores')::jsonb AS goal_scores
 FROM conversations c
 JOIN analysis_results a ON a.conversation_id = c.id
 WHERE c.user_id = $1
@@ -498,8 +500,10 @@ type ListRecentPatternsForUserParams struct {
 }
 
 type ListRecentPatternsForUserRow struct {
-	CreatedAt time.Time       `json:"created_at"`
-	Patterns  json.RawMessage `json:"patterns"`
+	CreatedAt  time.Time       `json:"created_at"`
+	Patterns   json.RawMessage `json:"patterns"`
+	Reps       json.RawMessage `json:"reps"`
+	GoalScores json.RawMessage `json:"goal_scores"`
 }
 
 // The owner's coaching memory for prior_state: patterns from their most recent
@@ -513,7 +517,12 @@ func (q *Queries) ListRecentPatternsForUser(ctx context.Context, arg ListRecentP
 	items := []ListRecentPatternsForUserRow{}
 	for rows.Next() {
 		var i ListRecentPatternsForUserRow
-		if err := rows.Scan(&i.CreatedAt, &i.Patterns); err != nil {
+		if err := rows.Scan(
+			&i.CreatedAt,
+			&i.Patterns,
+			&i.Reps,
+			&i.GoalScores,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

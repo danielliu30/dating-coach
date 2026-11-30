@@ -3,6 +3,7 @@ package analysis
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -111,6 +112,35 @@ func TestCoachingStateDigestsRecentPatterns(t *testing.T) {
 	old := time.Now().Add(-48 * time.Hour)
 	recent := time.Now().Add(-time.Hour)
 	seed("old", []string{"You wrote about 2x as many words.", "You sent 3 unanswered messages."}, old)
+	seedReps := func(at time.Time, reps []MLRep, goalScores []MLGoalScoreScore) {
+		t.Helper()
+		conv, err := q.CreateConversation(ctx, db.CreateConversationParams{
+			UserID: userID, Title: "reps", Platform: "hinge", MatchName: "m",
+		})
+		if err != nil {
+			t.Fatalf("create conversation: %v", err)
+		}
+		analysis, err := q.CreateAnalysisResult(ctx, conv.ID)
+		if err != nil {
+			t.Fatalf("create analysis: %v", err)
+		}
+		overall, err := json.Marshal(map[string]any{"reps": reps, "goal_scores": goalScores})
+		if err != nil {
+			t.Fatalf("marshal overall: %v", err)
+		}
+		if _, err := q.CompleteAnalysis(ctx, db.CompleteAnalysisParams{
+			ID: analysis.ID, Segments: []byte("[]"), Overall: overall, ModelVersion: "test",
+		}); err != nil {
+			t.Fatalf("complete analysis: %v", err)
+		}
+		if _, err := pool.Exec(ctx, "UPDATE analysis_results SET created_at = $1 WHERE id = $2", at, analysis.ID); err != nil {
+			t.Fatalf("backdate analysis: %v", err)
+		}
+	}
+	openRep := MLRep{Pattern: "p", Constraint: "one per send", Status: "in_progress"}
+	metRep := MLRep{Pattern: "q", Constraint: "done", Status: "met"}
+	seedReps(time.Now(), []MLRep{openRep, metRep}, []MLGoalScoreScore{{Goal: "agency", Score: 0.8}})
+	seedReps(old, nil, []MLGoalScoreScore{{Goal: "agency", Score: 0.5}, {Goal: "feedback", Score: 0.3}})
 	seed("recent", []string{"You wrote about 4x as many words.", "You answered your own question."}, recent)
 
 	w := &Worker{queries: q}
@@ -132,6 +162,13 @@ func TestCoachingStateDigestsRecentPatterns(t *testing.T) {
 	}
 	if state.LastAssessedAt == "" {
 		t.Fatal("LastAssessedAt empty despite prior analyses")
+	}
+	if len(state.OpenReps) != 1 || state.OpenReps[0].Status != "in_progress" {
+		t.Fatalf("OpenReps = %+v, want only the in_progress rep carried", state.OpenReps)
+	}
+	wantScores := map[string]float64{"agency": 0.8, "feedback": 0.3}
+	if !maps.Equal(state.PriorGoalScores, wantScores) {
+		t.Fatalf("PriorGoalScores = %v, want newest-per-pillar %v", state.PriorGoalScores, wantScores)
 	}
 }
 
