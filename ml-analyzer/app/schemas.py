@@ -112,6 +112,21 @@ class SimilarConversation(BaseModel):
     content: str = Field(min_length=1, max_length=2000)
 
 
+class Rep(BaseModel):
+    """Assigned practice on the client's own behaviour - a drill, never a draft.
+
+    ``constraint`` states the behavioural bound in agency-safe terms ("one question
+    max per message, next 3 sends"): it limits what the client does, never what
+    they say. ``status`` moves assigned -> in_progress -> met|lapsed as later
+    analyses verify it; transitions are computed, not model output.
+    """
+
+    pattern: str = Field(max_length=500)
+    constraint: str = Field(max_length=500)
+    verify_positions: int = Field(default=3, ge=1, le=50)
+    status: Literal["assigned", "in_progress", "met", "lapsed"] = "assigned"
+
+
 class CoachingState(BaseModel):
     """The client's coaching memory, digested by the worker from persisted profile_evidence.
 
@@ -124,6 +139,7 @@ class CoachingState(BaseModel):
     focus_areas: List[str] = Field(default_factory=list)
     last_assessed_at: Optional[str] = Field(default=None, max_length=40)
     trend: Optional[Dict[str, Literal["improving", "stable", "worsening"]]] = None
+    open_reps: List[Rep] = Field(default_factory=list, max_length=10)
 
     @field_validator("focus_areas", "open_patterns", mode="before")
     @classmethod
@@ -292,6 +308,10 @@ class Overall(BaseModel):
     trajectory: Dict[str, Literal["improving", "stable", "recurring", "resolved"]] = Field(
         default_factory=dict,
         description="Per prior open_pattern: recurring when it appears again, resolved when it does not; computed from fingerprints, not model output",
+    )
+    reps: List[Rep] = Field(
+        default_factory=list,
+        description="Assigned drills and verification results: newly assigned, still-open, met and lapsed reps from this analysis",
     )
 
 

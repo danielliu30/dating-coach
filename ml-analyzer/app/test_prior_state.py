@@ -95,3 +95,63 @@ class TestHeuristicTrajectory:
         request = _request(messages=[_msg(i, "self", f"message {i}") for i in range(3)])
         response = asyncio.run(HeuristicScorer(segment_size=2).analyze(request))
         assert response.overall.trajectory == {}
+
+
+from app.coaching.reps import rep_for_pattern
+from app.schemas import Rep
+from app.scoring.base import update_reps
+
+
+class TestRepCatalogue:
+    def test_fragment_matches_fingerprint(self):
+        fp = pattern_fingerprint("You sent 4 messages in this conversation and none came back.")
+        assert "one message" in rep_for_pattern(fp)
+
+    def test_uncovered_pattern_gets_none(self):
+        assert rep_for_pattern(pattern_fingerprint("An exotic pattern nobody catalogued.")) is None
+
+
+class TestUpdateReps:
+    PATTERN = "You sent 4 messages in this conversation and none came back."
+
+    def test_open_rep_lapses_on_recurrence(self):
+        open_rep = Rep(pattern="You sent 2 messages in this conversation and none came back.",
+                       constraint="one per send", status="in_progress")
+        reps = update_reps([open_rep], [self.PATTERN])
+        assert reps[0].status == "lapsed"
+        # the detected pattern matched the open rep, so nothing new is assigned
+        assert len(reps) == 1
+
+    def test_open_rep_met_when_pattern_resolves(self):
+        open_rep = Rep(pattern="You sent 2 messages in this conversation and none came back.",
+                       constraint="one per send", status="in_progress")
+        reps = update_reps([open_rep], ["You asked her about the hike."])
+        assert reps[0].status == "met"
+
+    def test_covered_detected_pattern_assigns(self):
+        reps = update_reps([], [self.PATTERN])
+        assert len(reps) == 1
+        assert reps[0].status == "assigned"
+        assert reps[0].constraint
+        assert reps[0].pattern == self.PATTERN
+
+    def test_uncovered_detected_pattern_assigns_nothing(self):
+        assert update_reps([], ["You asked her about the hike."]) == []
+
+
+class TestHeuristicReps:
+    def test_end_to_end_assign_then_lapse(self):
+        # one-sided transcript detects "none came back" -> rep assigned
+        first = _request(messages=[_msg(i, "self", f"message {i}") for i in range(3)])
+        resp1 = asyncio.run(HeuristicScorer(segment_size=2).analyze(first))
+        assert len(resp1.overall.reps) == 1
+        assigned = resp1.overall.reps[0]
+        assert assigned.status == "assigned"
+
+        # next analysis carries it open; same behaviour -> lapsed
+        second = _request(
+            messages=[_msg(i, "self", f"message {i}") for i in range(3)],
+            prior_state=CoachingState(open_reps=[assigned]),
+        )
+        resp2 = asyncio.run(HeuristicScorer(segment_size=2).analyze(second))
+        assert resp2.overall.reps[0].status == "lapsed"

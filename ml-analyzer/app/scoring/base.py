@@ -8,7 +8,7 @@ from abc import ABC, abstractmethod
 from datetime import datetime, timezone
 from typing import Dict, List, Literal, Optional, Protocol, Sequence, Tuple
 
-from ..schemas import AnalyzeRequest, AnalyzeResponse, Message, Segment, SegmentLabel
+from ..schemas import AnalyzeRequest, AnalyzeResponse, Message, Rep, Segment, SegmentLabel
 
 
 class Scorer(ABC):
@@ -194,3 +194,30 @@ def compute_trajectory(
         p: "recurring" if pattern_fingerprint(p) in detected else "resolved"
         for p in open_patterns
     }
+
+
+def update_reps(open_reps: Sequence[Rep], detected_patterns: Sequence[str]) -> List[Rep]:
+    """Verify carried reps against this analysis and assign drills for new patterns.
+
+    An open rep goes ``lapsed`` when its pattern recurred under the rep and
+    ``met`` when it did not; a detected pattern with no rep yet gets the
+    catalogue drill as ``assigned`` (patterns the catalogue does not cover get
+    none). Terminal reps drop out of the next request's open_reps, so a lapsed
+    rep can be assigned again on the next recurrence.
+    """
+    from ..coaching.reps import rep_for_pattern
+
+    detected = {pattern_fingerprint(p) for p in detected_patterns}
+    out: List[Rep] = []
+    open_fps = {pattern_fingerprint(r.pattern) for r in open_reps}
+    for rep in open_reps:
+        status = "lapsed" if pattern_fingerprint(rep.pattern) in detected else "met"
+        out.append(rep.model_copy(update={"status": status}))
+    for p in detected_patterns:
+        fp = pattern_fingerprint(p)
+        if fp in open_fps:
+            continue
+        drill = rep_for_pattern(fp)
+        if drill:
+            out.append(Rep(pattern=p, constraint=drill, status="assigned"))
+    return out
