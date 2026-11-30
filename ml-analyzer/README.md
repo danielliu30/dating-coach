@@ -7,6 +7,7 @@ contract below.
 ```
 POST /analyze          → message track: critique of the customer's own messages
 POST /analyze/images   → image track: clarity + focal-point verdict per profile photo
+POST /transcribe/chat  → screenshot track: chat screenshots back into transcript messages
 POST /summarize/reviews → coach reviews → recommendation line + named strengths (no stars)
 GET  /healthz          → status, active backend, model version
 ```
@@ -228,6 +229,18 @@ Response:
 | `images[]` | array | One per request image, by `index`: `clarity_score` (0–1), `is_clear`, `subject_focus_score` (0–1), `is_customer_focal_point`, `feedback`. |
 | `overall` | object | `summary`, `strengths[]`, `improvements[]`. |
 
+### `POST /transcribe/chat` (chat screenshots)
+
+Request: `{images: [{url?, base64?, media_type?}] (1–10, same rules as
+/analyze/images), platform?}` — screenshots of a dating-app chat.
+
+Response: `model_version` (`chat-transcribe-llm-<provider>-<model>` or
+`chat-transcribe-heuristic-v1`), `messages[]` (`{sender: self|match, body}` in
+reading order), optional `note` (e.g. which side was taken as the owner) and
+optional `warning` when nothing could be read. The customer reviews the
+transcript before it is submitted to `/analyze`; nothing is stored. Without a
+vision key the heuristic returns an empty transcript with `warning` set.
+
 ### `POST /summarize/reviews` (coach reviews)
 
 Request: `{coach_name?, reviews: [{rating: 1-5, comment}]}`. The rating is never
@@ -266,7 +279,13 @@ The image track has its own `ImageScorer` ABC in `image.py`
 reads the same `LLM_*` variables: `LLMImageScorer` sends the photos to the
 vision endpoint of the configured provider (Anthropic or OpenAI-compatible);
 `HeuristicImageScorer` is the no-key fallback and is also used when
-`ML_BACKEND=heuristic`. There is no trained image backend.
+`ML_BACKEND=heuristic`. There is no trained image backend. The screenshot
+track has its own `ChatTranscriber` ABC in `transcribe.py`
+(`transcribe(request) -> ChatTranscribeResponse`) and `build_transcriber()`,
+which reads the same `LLM_*` variables; `LLMChatTranscriber` sends the
+screenshots to the same vision endpoint, and `HeuristicChatTranscriber` is the
+no-key fallback (it cannot read pixels, so it returns an empty transcript with
+a warning). There is no trained transcription backend.
 
 - **`llm.py` (v1, default)** — prompts the LLM with the transcript and the exact
   segment boundaries, parses strict JSON, clamps and re-labels every score. Any

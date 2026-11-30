@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from app.config import Settings
 from app.main import app
-from app.schemas import AnalyzeRequest, GoalScore, ImageAnalyzeRequest, ImageRef, Message, Overall, ReviewComment, ReviewSummaryRequest, Segment
+from app.schemas import AnalyzeRequest, ChatTranscribeRequest, GoalScore, ImageAnalyzeRequest, ImageRef, Message, Overall, ReviewComment, ReviewSummaryRequest, Segment
 from app.scoring.base import message_range
 from app.scoring.base import meta_line, transcript
 from app.scoring.heuristic import HeuristicScorer, reciprocity_patterns, reflection_questions, review_self_messages
@@ -100,6 +100,36 @@ def test_analyze_images_accepts_payload_above_default_api_limit() -> None:
     )
     assert response.status_code == 200
     assert response.json()["images"][0]["is_clear"] is True
+
+
+def test_transcribe_chat_endpoint_fallback() -> None:
+    """POST /transcribe/chat returns a ChatTranscribeResponse via the heuristic transcriber (LLM_API_KEY unset)."""
+    request = ChatTranscribeRequest(
+        images=[ImageRef(base64=_png_base64(800, 600))],
+        platform="hinge",
+    )
+    response = client.post("/transcribe/chat", json=request.model_dump())
+    assert response.status_code == 200
+    body = response.json()
+    assert body["model_version"] == "chat-transcribe-heuristic-v1"
+    assert body["messages"] == []
+    assert body["warning"]
+    assert client.get("/healthz").json()["active_transcribe_backend"] == "HeuristicChatTranscriber"
+
+
+def test_transcribe_chat_rejects_image_with_both_sources() -> None:
+    """The route surfaces the url-XOR-base64 rule as a 422, not a 500."""
+    response = client.post(
+        "/transcribe/chat",
+        json={"images": [{"url": "https://shots.example/a.png", "base64": _png_base64(800, 800)}]},
+    )
+    assert response.status_code == 422
+
+
+def test_transcribe_chat_rejects_empty_images() -> None:
+    """At least one screenshot is required."""
+    response = client.post("/transcribe/chat", json={"images": []})
+    assert response.status_code == 422
 
 
 def test_message_range_shifts_only_the_prose() -> None:

@@ -11,6 +11,7 @@ from .image import HeuristicImageScorer, ImageScorer, LLMImageScorer, build_imag
 from .llm import LLMScorer
 from .reviews import HeuristicReviewSummarizer, LLMReviewSummarizer, ReviewSummarizer, build_review_summarizer
 from .trained import TrainedScorer
+from .transcribe import ChatTranscriber, HeuristicChatTranscriber, LLMChatTranscriber, build_transcriber
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +29,10 @@ __all__ = [
     "HeuristicReviewSummarizer",
     "LLMReviewSummarizer",
     "build_review_summarizer",
+    "ChatTranscriber",
+    "HeuristicChatTranscriber",
+    "LLMChatTranscriber",
+    "build_transcriber",
 ]
 
 
