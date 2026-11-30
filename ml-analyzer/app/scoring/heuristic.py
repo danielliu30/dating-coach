@@ -28,6 +28,7 @@ from ..schemas import (
     Segment,
     UserProfile,
 )
+from .base import Scorer, _parse_sent_at, align_segments, chunk, clamp, compute_trajectory, label_for, update_reps
 from .base import Scorer, _parse_sent_at, align_segments, chunk, clamp, compute_trajectory, label_for
 
 OPEN_QUESTION = re.compile(r"\b(what|why|how|where|when|which|who)\b", re.IGNORECASE)
@@ -829,6 +830,8 @@ class HeuristicScorer(Scorer):
                 patterns=detected,
                 trajectory=compute_trajectory(
                     request.prior_state.open_patterns if request.prior_state else [], detected),
+                reps=update_reps(
+                    request.prior_state.open_reps if request.prior_state else [], detected),
                 goal_scores=goal_scores(reviews, request.messages, request.focus_areas),
             ),
         )
