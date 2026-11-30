@@ -20,6 +20,7 @@ from .schemas import (
 )
 from .scoring import build_image_scorer, build_review_summarizer, build_scorer
 from .scoring.base import compute_referral
+from .scoring.heuristic import HeuristicScorer
 from .scoring.profile_evidence import extract_profile_evidence
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -55,7 +56,12 @@ async def healthz() -> dict[str, str]:
 @app.post("/analyze", response_model=AnalyzeResponse, response_model_exclude_none=True)
 async def analyze(request: AnalyzeRequest) -> AnalyzeResponse:
     """Score a conversation: per-segment engagement plus overall feedback."""
-    result = await scorer.analyze(request)
+    active = (
+        HeuristicScorer(settings.segment_size)
+        if request.force_backend == "heuristic"
+        else scorer
+    )
+    result = await active.analyze(request)
     if settings.profile_evidence_enabled:
         try:
             result.overall.profile_evidence = extract_profile_evidence(request.messages)

@@ -169,6 +169,10 @@ class AnalyzeRequest(BaseModel):
         default=None,
         description="Coaching memory digested from persisted profile_evidence; absent or empty means a first assessment",
     )
+    force_backend: Optional[Literal["heuristic"]] = Field(
+        default=None,
+        description="Route override: force the deterministic heuristic scorer; used by the caller's cost breaker when the LLM budget is spent",
+    )
     focus_areas: List[str] = Field(
         default_factory=list,
         description=(
