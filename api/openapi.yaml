@@ -1057,6 +1057,33 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
 
+  /api/v1/analysis/probe:
+    post:
+      tags: [analysis]
+      summary: Pre-send probes for an unsent draft - open questions only, never a rewrite.
+      operationId: probeDraft
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [draft]
+              properties:
+                draft: { type: string, maxLength: 4000 }
+                match_name: { type: string }
+                thread:
+                  type: array
+                  maxItems: 50
+                  items: { $ref: '#/components/schemas/SubmitMessage' }
+      responses:
+        '200':
+          description: Probes to sit with before sending.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProbeResult' }
+        '400': { $ref: '#/components/responses/Error' }
+
   /api/v1/analysis/results/{analysisID}:
     get:
       tags: [analysis]
@@ -1501,6 +1528,27 @@ components:
           type: array
           items: { $ref: '#/components/schemas/GoalScore' }
           nullable: true
+
+    Probe:
+      type: object
+      required: [kind, text]
+      properties:
+        kind:
+          type: string
+          enum: [pattern-probe, want-check, before-you-send, feeling-surface]
+        text: { type: string }
+        anchor_positions:
+          type: array
+          items: { type: integer }
+
+    ProbeResult:
+      type: object
+      required: [model_version]
+      properties:
+        model_version: { type: string }
+        probes:
+          type: array
+          items: { $ref: '#/components/schemas/Probe' }
 
     AnalysisStatus:
       type: string

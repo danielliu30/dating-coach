@@ -133,12 +133,14 @@ func run() error {
 	chatHandler := chat.NewHandler(chat.NewService(pg.Queries, hub), hub, pg.Queries, cfg.CORSOrigins)
 	chatHandler.SetRevocations(denylist)
 	analysisHandler := analysis.NewHandler(analysis.NewService(pg.Pool, pg.Queries, queue), cfg.ProfileScoreEnabled)
+	probeHandler := analysis.NewProbeHandler(ml)
 
 	router := newRouter(cfg, auth.Middleware(issuer, wsTickets, denylist), handlers{
 		auth:            authHandler,
 		coaching:        coachingHandler,
 		chat:            chatHandler,
 		analysis:        analysisHandler,
+		probe:           probeHandler,
 		payments:        provider,
 		userLimiter:     auth.NewKeyedRateLimiter(rdb, "ratelimit:user", cfg.APIRateLimit, cfg.APIRateWindow),
 		analysisLimiter: auth.NewKeyedRateLimiter(rdb, "ratelimit:analysis", cfg.AnalysisRateLimit, cfg.AnalysisRateWindow),
@@ -181,6 +183,7 @@ type handlers struct {
 	coaching *coaching.Handler
 	chat     *chat.Handler
 	analysis *analysis.Handler
+	probe    *analysis.ProbeHandler
 	payments payments.Provider
 	// userLimiter throttles every private route per authenticated principal;
 	// analysisLimiter applies only to LLM-cost POSTs. Either may be nil in
@@ -249,6 +252,7 @@ func newRouter(cfg *config.Config, authenticate func(http.Handler) http.Handler,
 			if h.analysisLimiter != nil {
 				analysisRoutes = onlyPOST(h.analysisLimiter.UserMiddleware, analysisRoutes)
 			}
+			private.Post("/analysis/probe", h.probe.Post)
 			private.Mount("/analysis", analysisRoutes)
 			private.Route("/coach", func(coach chi.Router) {
 				coach.Use(auth.RequireCoach)
