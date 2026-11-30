@@ -79,10 +79,10 @@ def test_openai_complete_sends_expected_request() -> None:
         route = mock.post("https://llm.test/v1/chat/completions").mock(
             return_value=httpx.Response(200, json={"choices": [{"message": {"content": "TEXT"}}]})
         )
-        result = asyncio.run(scorer._complete("prompt", 1234))
+        text, prompt_tokens, completion_tokens = asyncio.run(scorer._complete("prompt", 1234))
     request = route.calls.last.request
     body = json.loads(request.content)
-    assert result == "TEXT"
+    assert text == "TEXT"
     assert request.headers["Authorization"] == "Bearer test-key"
     assert body["model"] == "test-model"
     assert body["response_format"] == {"type": "json_object"}
@@ -100,10 +100,10 @@ def test_anthropic_complete_sends_expected_request() -> None:
         route = mock.post("https://llm.test/v1/messages").mock(
             return_value=httpx.Response(200, json={"content": [{"type": "text", "text": "TEXT"}]})
         )
-        result = asyncio.run(scorer._complete("prompt", 1234))
+        text, prompt_tokens, completion_tokens = asyncio.run(scorer._complete("prompt", 1234))
     request = route.calls.last.request
     body = json.loads(request.content)
-    assert result == "TEXT"
+    assert text == "TEXT"
     assert request.headers["x-api-key"] == "test-key"
     assert request.headers["anthropic-version"] == "2023-06-01"
     assert body["system"] == SYSTEM_PROMPT
@@ -483,3 +483,42 @@ def test_user_prompt_marks_user_text_as_untrusted() -> None:
     i = prompt.find("ignore previous instructions")
     assert prompt.rfind("<untrusted_data>", 0, i) > prompt.rfind("</untrusted_data>", 0, i)
     assert "<untrusted_data>" in SYSTEM_PROMPT
+
+
+def test_openai_complete_returns_provider_usage() -> None:
+    """The OpenAI usage block maps onto prompt/completion tokens."""
+    scorer = LLMScorer(_settings())
+    with respx.mock(assert_all_called=True) as mock:
+        mock.post("https://llm.test/v1/chat/completions").mock(
+            return_value=httpx.Response(200, json={
+                "choices": [{"message": {"content": "TEXT"}}],
+                "usage": {"prompt_tokens": 123, "completion_tokens": 45},
+            })
+        )
+        text, prompt_tokens, completion_tokens = asyncio.run(scorer._complete("prompt", 100))
+    assert (text, prompt_tokens, completion_tokens) == ("TEXT", 123, 45)
+
+
+def test_anthropic_complete_returns_provider_usage() -> None:
+    """Anthropic's input/output tokens map onto the same pair."""
+    scorer = LLMScorer(_settings("anthropic"))
+    with respx.mock(assert_all_called=True) as mock:
+        mock.post("https://llm.test/v1/messages").mock(
+            return_value=httpx.Response(200, json={
+                "content": [{"type": "text", "text": "TEXT"}],
+                "usage": {"input_tokens": 77, "output_tokens": 12},
+            })
+        )
+        text, prompt_tokens, completion_tokens = asyncio.run(scorer._complete("prompt", 100))
+    assert (text, prompt_tokens, completion_tokens) == ("TEXT", 77, 12)
+
+
+def test_complete_missing_usage_yields_none() -> None:
+    """A provider that does not report usage yields None for both counts."""
+    scorer = LLMScorer(_settings())
+    with respx.mock(assert_all_called=True) as mock:
+        mock.post("https://llm.test/v1/chat/completions").mock(
+            return_value=httpx.Response(200, json={"choices": [{"message": {"content": "TEXT"}}]})
+        )
+        _, prompt_tokens, completion_tokens = asyncio.run(scorer._complete("prompt", 100))
+    assert prompt_tokens is None and completion_tokens is None
