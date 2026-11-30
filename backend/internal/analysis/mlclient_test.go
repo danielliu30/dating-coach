@@ -225,3 +225,36 @@ func TestMLOverallRoundTripsTrajectory(t *testing.T) {
 		t.Fatalf("trajectory = %v", overall.Trajectory)
 	}
 }
+
+func TestMLClientCoachProbePostsJSONAndDecodes(t *testing.T) {
+	var gotPath string
+	var got MLProbeRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Errorf("decode request: %v", err)
+		}
+		_ = json.NewEncoder(w).Encode(MLProbeResponse{
+			ModelVersion: "v1",
+			Probes:       []MLProbe{{Kind: "before-you-send", Text: "what do you want them to feel?"}},
+		})
+	}))
+	defer srv.Close()
+
+	out, err := NewMLClient(srv.URL+"/", time.Second).CoachProbe(context.Background(), MLProbeRequest{
+		Draft:  "how was work?",
+		Thread: []MLMessage{{Position: 0, Sender: "self", Body: "hi"}},
+	})
+	if err != nil {
+		t.Fatalf("CoachProbe: %v", err)
+	}
+	if gotPath != "/coach/probe" {
+		t.Fatalf("request went to %q", gotPath)
+	}
+	if got.Draft != "how was work?" || len(got.Thread) != 1 || got.Thread[0].Position != 0 {
+		t.Fatalf("request body %+v", got)
+	}
+	if out.ModelVersion != "v1" || len(out.Probes) != 1 || out.Probes[0].Kind != "before-you-send" {
+		t.Fatalf("response %+v", out)
+	}
+}

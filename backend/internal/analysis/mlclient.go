@@ -231,3 +231,37 @@ func (c *MLClient) post(ctx context.Context, path string, in any, out any) error
 	}
 	return nil
 }
+
+// MLProbeRequest is the payload sent to the analyzer's /coach/probe endpoint:
+// the thread for context plus the client's unsent draft. The response is
+// open questions only - there is no suggested-text field anywhere in this
+// contract: the client always writes their own messages.
+type MLProbeRequest struct {
+	Thread    []MLMessage `json:"thread,omitempty"`
+	Draft     string      `json:"draft"`
+	MatchName string      `json:"match_name,omitempty"`
+}
+
+// MLProbe mirrors ml-analyzer's Probe schema: an open question of a given
+// kind, optionally anchored to thread positions.
+type MLProbe struct {
+	Kind            string  `json:"kind"`
+	Text            string  `json:"text"`
+	AnchorPositions []int32 `json:"anchor_positions,omitempty"`
+}
+
+// MLProbeResponse mirrors ml-analyzer's ProbeResponse schema.
+type MLProbeResponse struct {
+	ModelVersion string    `json:"model_version"`
+	Probes       []MLProbe `json:"probes"`
+}
+
+// CoachProbe asks the analyzer's /coach/probe endpoint for pre-send probes.
+// Errors carry the response snippet like Analyze.
+func (c *MLClient) CoachProbe(ctx context.Context, in MLProbeRequest) (MLProbeResponse, error) {
+	var out MLProbeResponse
+	if err := c.post(ctx, "/coach/probe", in, &out); err != nil {
+		return MLProbeResponse{}, err
+	}
+	return out, nil
+}
