@@ -6,6 +6,7 @@ import logging
 
 from fastapi import FastAPI, HTTPException
 
+from .coaching.probe_gen import before_you_send
 from .config import get_settings
 from .embedding import embed_texts
 from .schemas import (
@@ -15,6 +16,8 @@ from .schemas import (
     EmbedResponse,
     ImageAnalyzeRequest,
     ImageAnalyzeResponse,
+    ProbeRequest,
+    ProbeResponse,
     ReviewSummaryRequest,
     ReviewSummaryResponse,
 )
@@ -61,6 +64,17 @@ async def analyze(request: AnalyzeRequest) -> AnalyzeResponse:
         except Exception:  # noqa: BLE001 - optional evidence must never block feedback
             logger.warning("profile evidence unavailable")
     return result
+
+
+@app.post("/coach/probe", response_model=ProbeResponse, response_model_exclude_none=True)
+async def coach_probe(request: ProbeRequest) -> ProbeResponse:
+    """Open questions to sit with before a draft goes out - never a rewrite.
+
+    Heuristic-only by design: the draft and thread are observable features,
+    not model input, so nothing here reaches a prompt. If a model path is
+    ever added, draft/thread must go through ``untrusted()`` (#447).
+    """
+    return ProbeResponse(model_version=scorer.version, probes=before_you_send(request))
 
 
 @app.post("/embed", response_model=EmbedResponse)
