@@ -34,7 +34,20 @@ type MLRequest struct {
 	// retrieved from rag_chunks as longitudinal context for scoring; omitted
 	// when empty so the analyzer takes its single-conversation path.
 	SimilarConversations []MLSimilarConversation `json:"similar_conversations,omitempty"`
-	Messages             []MLMessage             `json:"messages"`
+	// PriorState is the owner's coaching memory, digested from their past
+	// analyses' patterns; nil (omitted) for a first assessment.
+	PriorState *MLCoachingState `json:"prior_state,omitempty"`
+	Messages   []MLMessage      `json:"messages"`
+}
+
+// MLCoachingState mirrors ml-analyzer's CoachingState: what the owner has
+// already been told about themselves, so the scorer names recurrences instead
+// of rediscovering them.
+type MLCoachingState struct {
+	OpenPatterns   []string          `json:"open_patterns,omitempty"`
+	FocusAreas     []string          `json:"focus_areas,omitempty"`
+	LastAssessedAt string            `json:"last_assessed_at,omitempty"`
+	Trend          map[string]string `json:"trend,omitempty"`
 }
 
 // MLSimilarConversation mirrors the analyzer's similar_conversations entry:
@@ -85,14 +98,15 @@ type MLSegment struct {
 // analyzer that omits them, carry null for these keys, like any absent slice.
 // GoalScores holds requested focus areas the analyzer could judge.
 type MLOverall struct {
-	EngagementScore     float64         `json:"engagement_score"`
-	Summary             string          `json:"summary"`
-	Strengths           []string        `json:"strengths"`
-	Improvements        []string        `json:"improvements"`
-	ReflectionQuestions []string        `json:"reflection_questions"`
-	Patterns            []string        `json:"patterns"`
-	GoalScores          []MLGoalScore   `json:"goal_scores"`
-	ProfileEvidence     json.RawMessage `json:"profile_evidence,omitempty"`
+	EngagementScore     float64           `json:"engagement_score"`
+	Summary             string            `json:"summary"`
+	Strengths           []string          `json:"strengths"`
+	Improvements        []string          `json:"improvements"`
+	ReflectionQuestions []string          `json:"reflection_questions"`
+	Patterns            []string          `json:"patterns"`
+	Trajectory          map[string]string `json:"trajectory"`
+	GoalScores          []MLGoalScore     `json:"goal_scores"`
+	ProfileEvidence     json.RawMessage   `json:"profile_evidence,omitempty"`
 }
 
 // MLGoalScore scores the conversation against one coaching-brain pillar the
