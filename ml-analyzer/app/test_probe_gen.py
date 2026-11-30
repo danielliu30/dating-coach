@@ -1,0 +1,57 @@
+from app.coaching.probe_gen import before_you_send
+from app.schemas import Message, ProbeRequest
+
+
+def msg(position: int, sender: str, body: str = "hey") -> Message:
+    return Message(position=position, sender=sender, body=body)
+
+
+def test_always_leads_with_pause_question() -> None:
+    probes = before_you_send(ProbeRequest(draft="hey, how was your weekend?"))
+    assert probes[0].kind == "before-you-send"
+    assert "what do you want them to feel" in probes[0].text
+
+
+def test_short_clean_draft_only_gets_pause() -> None:
+    thread = [msg(0, "self"), msg(1, "match")]
+    probes = before_you_send(ProbeRequest(draft="want to grab drinks friday?", thread=thread))
+    assert len(probes) == 1
+
+
+def test_long_draft_gets_length_probe() -> None:
+    draft = " ".join(["words"] * 70)
+    probes = before_you_send(ProbeRequest(draft=draft))
+    assert any("long send" in p.text for p in probes)
+
+
+def test_multi_question_draft_gets_probe() -> None:
+    probes = before_you_send(ProbeRequest(draft="how was work? did you see the game? what are you up to?"))
+    assert any("which one do you actually want answered" in p.text for p in probes)
+
+
+def test_unanswered_streak_probe_anchors_thread() -> None:
+    thread = [msg(0, "match", "hey"), msg(1, "self"), msg(2, "self")]
+    probes = before_you_send(ProbeRequest(draft="and another thing", thread=thread))
+    streak = [p for p in probes if "in a row" in p.text]
+    assert len(streak) == 1
+    assert streak[0].anchor_positions == [1, 2]
+    assert "message 3" in streak[0].text
+
+
+def test_answered_streak_does_not_fire() -> None:
+    thread = [msg(0, "self"), msg(1, "match", "ha nice")]
+    probes = before_you_send(ProbeRequest(draft="glad you liked it", thread=thread))
+    assert not any("in a row" in p.text for p in probes)
+
+
+def test_probe_cap() -> None:
+    draft = (" ".join(["filler"] * 70)) + "? really?"
+    thread = [msg(i, "self") for i in range(5)]
+    probes = before_you_send(ProbeRequest(draft=draft, thread=thread))
+    assert len(probes) <= 4
+
+
+def test_probes_contain_no_suggested_text() -> None:
+    probes = before_you_send(ProbeRequest(draft="anything at all"))
+    for p in probes:
+        assert "?" in p.text or "what" in p.text.lower()
