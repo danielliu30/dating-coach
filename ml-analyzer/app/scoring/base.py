@@ -6,9 +6,17 @@ import re
 import statistics
 from abc import ABC, abstractmethod
 from datetime import datetime, timezone
-from typing import Dict, List, Literal, Optional, Protocol, Sequence, Tuple
+from typing import Dict, List, Literal, Mapping, Optional, Protocol, Sequence, Tuple
 
-from ..schemas import AnalyzeRequest, AnalyzeResponse, Message, Segment, SegmentLabel
+from ..schemas import (
+    AnalyzeRequest,
+    AnalyzeResponse,
+    CoachReferral,
+    Message,
+    ProfileEvidence,
+    Segment,
+    SegmentLabel,
+)
 
 
 class Scorer(ABC):
@@ -194,3 +202,55 @@ def compute_trajectory(
         p: "recurring" if pattern_fingerprint(p) in detected else "resolved"
         for p in open_patterns
     }
+
+
+def compute_referral(
+    trajectory: Mapping[str, str],
+    evidence: Optional[ProfileEvidence],
+) -> Optional[CoachReferral]:
+    """Structured handoff to a human coach, per the SUPPORT pillar.
+
+    Deterministic and backend-agnostic like ``compute_trajectory`` - the two v1
+    triggers are hard signals, never model output:
+
+    - ``repeated_ignored_constraint``: profile evidence cited the customer
+      pushing past a stated boundary after it was declined.
+    - ``stalled_trajectory``: a pattern already flagged in a prior analysis
+      appeared again - text feedback alone is not moving it.
+
+    Judgment-based reasons (``feelings_not_messages``, ``beyond_text_feedback``)
+    are reserved for a scorer that can defend them; a template-built summary
+    keeps the packet agency-safe by construction.
+    """
+    if evidence is not None:
+        for name, obs in (
+            ("feedback_needed", evidence.feedback_needed),
+            ("self_correction", evidence.self_correction),
+            ("engagement", evidence.engagement),
+            ("clarity_of_approach", evidence.clarity_of_approach),
+        ):
+            if obs.issue == "repeated_ignored_constraint":
+                positions = ", ".join(str(p + 1) for p in obs.self_positions[:6])
+                return CoachReferral(
+                    recommended=True,
+                    reason="repeated_ignored_constraint",
+                    summary_for_coach=(
+                        f"Profile evidence ({name}) flagged a repeated ignored "
+                        f"constraint around message(s) {positions}: the customer "
+                        "pushed past a stated boundary after it was declined. "
+                        "Worth exploring what they were hoping would change."
+                    ),
+                )
+    recurring = [p for p, verdict in trajectory.items() if verdict == "recurring"]
+    if recurring:
+        cited = "; ".join(f"'{p[:120]}'" for p in recurring[:3])
+        return CoachReferral(
+            recommended=True,
+            reason="stalled_trajectory",
+            summary_for_coach=(
+                f"{len(recurring)} pattern(s) flagged in an earlier analysis "
+                f"appeared again: {cited}. Text feedback alone has not moved "
+                "the behaviour."
+            ),
+        )
+    return None
