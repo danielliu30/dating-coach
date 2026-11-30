@@ -278,6 +278,33 @@ class ProfileEvidence(BaseModel):
         return self
 
 
+ReferralReason = Literal[
+    "beyond_text_feedback",
+    "repeated_ignored_constraint",
+    "feelings_not_messages",
+    "stalled_trajectory",
+]
+
+
+class CoachReferral(BaseModel):
+    """Structured handoff to a human coach, per the SUPPORT pillar.
+
+    Present only when recommended - the app renders the booking path and the
+    coach receives ``summary_for_coach`` as session prep. ``recommended`` stays
+    in the model so a judgment-based scorer can later return explicit
+    non-recommendations; ``feelings_not_messages`` and ``beyond_text_feedback``
+    are reserved for that judgment path (v1 computes only the deterministic
+    triggers).
+    """
+
+    recommended: bool
+    reason: ReferralReason
+    summary_for_coach: str = Field(
+        max_length=1000,
+        description="Evidence packet for the human coach: cited patterns and observations, never drafted replies",
+    )
+
+
 class Overall(BaseModel):
     """Conversation-level verdict on the customer's own messages.
 
@@ -313,12 +340,33 @@ class Overall(BaseModel):
         default_factory=list,
         description="Assigned drills and verification results: newly assigned, still-open, met and lapsed reps from this analysis",
     )
+    coach_referral: Optional[CoachReferral] = Field(
+        default=None,
+        description="Structured handoff to a human coach; present only when a SUPPORT-pillar trigger fires; computed post-scoring, not model output",
+    )
+
+
+class TokenUsage(BaseModel):
+    """Tokens the completion cost, so the caller can meter spend.
+
+    ``provider`` means the numbers came from the provider's usage block;
+    ``estimated`` means they were derived from payload sizes (4 chars/token)
+    because the provider did not report them.
+    """
+
+    prompt_tokens: int = Field(ge=0)
+    completion_tokens: int = Field(ge=0)
+    source: Literal["provider", "estimated"]
 
 
 class AnalyzeResponse(BaseModel):
     model_version: str
     segments: List[Segment] = Field(default_factory=list)
     overall: Overall
+    token_usage: Optional[TokenUsage] = Field(
+        default=None,
+        description="Cost of the completion when a paid backend answered; absent on heuristic/fallback paths",
+    )
 
 
 class ImageRef(BaseModel):

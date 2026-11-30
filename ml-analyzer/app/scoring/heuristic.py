@@ -28,6 +28,7 @@ from ..schemas import (
     UserProfile,
 )
 from .base import Scorer, _parse_sent_at, align_segments, chunk, clamp, compute_trajectory, label_for, update_reps
+from .base import Scorer, _parse_sent_at, align_segments, chunk, clamp, compute_trajectory, label_for
 
 OPEN_QUESTION = re.compile(r"\b(what|why|how|where|when|which|who)\b", re.IGNORECASE)
 # A question mark closing a sentence anywhere in the text (merged bubbles keep theirs mid-body).
