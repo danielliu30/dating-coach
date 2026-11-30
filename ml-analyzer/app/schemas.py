@@ -496,6 +496,35 @@ class ImageAnalyzeResponse(BaseModel):
     overall: ImageOverall
 
 
+class ChatTranscribeRequest(BaseModel):
+    """Screenshots of a dating-app chat to read back into transcript messages."""
+
+    images: List[ImageRef] = Field(min_length=1, max_length=10)
+    platform: Optional[str] = Field(
+        default=None,
+        max_length=100,
+        description="Dating app the screenshots came from, e.g. hinge",
+    )
+
+
+class TranscribedMessage(BaseModel):
+    """One chat bubble read off a screenshot; ``sender`` uses the analysis vocabulary."""
+
+    sender: Sender
+    body: str = Field(min_length=1, max_length=4000)
+
+
+class ChatTranscribeResponse(BaseModel):
+    model_version: str
+    messages: List[TranscribedMessage] = Field(default_factory=list)
+    note: Optional[str] = Field(
+        default=None, description="One-line caveat from the reader, e.g. which side was taken as the owner"
+    )
+    warning: Optional[str] = Field(
+        default=None, description="Why no messages could be read, when that is the case"
+    )
+
+
 class ReviewComment(BaseModel):
     """One client review of a coach: the private 1-5 score plus the written comment."""
 
