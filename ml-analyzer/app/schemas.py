@@ -391,6 +391,50 @@ class TokenUsage(BaseModel):
     source: Literal["provider", "estimated"]
 
 
+class ProbeRequest(BaseModel):
+    """A pre-send coaching check: the thread so far plus the client's draft.
+
+    The response is open-ended questions only - there is deliberately no
+    suggested-text field anywhere in this contract: the client always writes
+    their own messages (AGENCY pillar), the probe just makes sure they
+    cannot not-think before sending.
+    """
+
+    thread: List[Message] = Field(
+        default_factory=list,
+        max_length=50,
+        description="The conversation so far, for context; may be empty for a first message",
+    )
+    draft: str = Field(
+        min_length=1,
+        max_length=4000,
+        description="The client's unsent message; probed, never rewritten",
+    )
+    match_name: Optional[str] = Field(default=None, max_length=100)
+
+    # Same guards as AnalyzeRequest: context is bounded and positions distinct
+    # so replayed padding is impossible.
+    MAX_THREAD_CHARS: ClassVar[int] = 20_000
+
+    @model_validator(mode="after")
+    def _thread_within_limits(self) -> "ProbeRequest":
+        if sum(len(m.body) for m in self.thread) > self.MAX_THREAD_CHARS:
+            raise ValueError(f"thread exceeds {self.MAX_THREAD_CHARS} characters")
+        positions = [m.position for m in self.thread]
+        if len(set(positions)) != len(positions):
+            raise ValueError("message positions must be distinct")
+        return self
+
+
+class ProbeResponse(BaseModel):
+    model_version: str
+    probes: List[Probe] = Field(
+        default_factory=list,
+        max_length=4,
+        description="Open questions to sit with before sending; empty means nothing worth pausing on",
+    )
+
+
 class AnalyzeResponse(BaseModel):
     model_version: str
     segments: List[Segment] = Field(default_factory=list)
