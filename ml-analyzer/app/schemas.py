@@ -7,7 +7,7 @@ so the Go backend never changes when the model behind it does.
 
 from __future__ import annotations
 
-from typing import Annotated, Any, ClassVar, List, Literal, Optional
+from typing import Annotated, Any, ClassVar, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -112,6 +112,33 @@ class SimilarConversation(BaseModel):
     content: str = Field(min_length=1, max_length=2000)
 
 
+class CoachingState(BaseModel):
+    """The client's coaching memory, digested by the worker from persisted profile_evidence.
+
+    Distinct from ``similar_conversations``, which is transcript memory: this is what the
+    client has already been told about themselves. ``open_patterns`` lists patterns already
+    flagged, so scorers can call a recurrence a recurrence instead of rediscovering it.
+    """
+
+    open_patterns: List[str] = Field(default_factory=list, max_length=20)
+    focus_areas: List[str] = Field(default_factory=list)
+    last_assessed_at: Optional[str] = Field(default=None, max_length=40)
+    trend: Optional[Dict[str, Literal["improving", "stable", "worsening"]]] = None
+
+    @field_validator("focus_areas", "open_patterns", mode="before")
+    @classmethod
+    def _bounded_strings(cls, value: Any) -> Any:
+        if not isinstance(value, list):
+            return value
+        return [str(v)[:500] for v in value]
+
+    @field_validator("focus_areas", mode="before")
+    @classmethod
+    def _known_pillars(cls, value: Any) -> Any:
+        if not isinstance(value, list) or not all(isinstance(key, str) for key in value):
+            return value
+        return [p.key for p in pillars_by_keys(value)]
+
 class AnalyzeRequest(BaseModel):
     conversation_id: str
     platform: str = "unknown"
@@ -121,6 +148,10 @@ class AnalyzeRequest(BaseModel):
         default=None,
         max_length=2000,
         description="Free text: what the customer is looking for, so feedback can be tailored to it",
+    )
+    prior_state: Optional[CoachingState] = Field(
+        default=None,
+        description="Coaching memory digested from persisted profile_evidence; absent or empty means a first assessment",
     )
     focus_areas: List[str] = Field(
         default_factory=list,
@@ -258,6 +289,10 @@ class Overall(BaseModel):
         description="One score per requested focus area, in PILLARS order; empty when no focus areas were requested",
     )
     profile_evidence: Optional[ProfileEvidence] = None
+    trajectory: Dict[str, Literal["improving", "stable", "recurring", "resolved"]] = Field(
+        default_factory=dict,
+        description="Per prior open_pattern: recurring when it appears again, resolved when it does not; computed from fingerprints, not model output",
+    )
 
 
 class AnalyzeResponse(BaseModel):
