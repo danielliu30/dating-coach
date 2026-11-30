@@ -1706,3 +1706,28 @@ def test_llm_review_summarizer_parse_and_fallback() -> None:
     # No written comments: nothing to prompt with, same provenance as any other fallback.
     silent = asyncio.run(summarizer.summarize(ReviewSummaryRequest(reviews=[ReviewComment(rating=5)])))
     assert silent.model_version == fallen.model_version and silent.strengths == []
+
+
+def test_analyze_force_backend_heuristic() -> None:
+    """force_backend="heuristic" routes to the deterministic scorer; the response's model_version says so."""
+    request = AnalyzeRequest(
+        conversation_id="forced",
+        force_backend="heuristic",
+        messages=[
+            Message(position=0, sender="self", body="Hey! How was your weekend?"),
+            Message(position=1, sender="match", body="Pretty good, went hiking. You?"),
+        ],
+    )
+    response = client.post("/analyze", json=request.model_dump())
+    assert response.status_code == 200
+    assert response.json()["model_version"].startswith("heuristic")
+
+
+def test_analyze_force_backend_rejects_unknown_scorer() -> None:
+    """A force_backend outside the vocabulary is a 422, not a silent default."""
+    body = {
+        "conversation_id": "forced",
+        "force_backend": "claude",
+        "messages": [{"position": 0, "sender": "self", "body": "hi"}],
+    }
+    assert client.post("/analyze", json=body).status_code == 422
