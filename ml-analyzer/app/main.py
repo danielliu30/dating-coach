@@ -19,7 +19,7 @@ from .schemas import (
     ReviewSummaryResponse,
 )
 from .scoring import build_image_scorer, build_review_summarizer, build_scorer
-from .scoring.base import compute_referral
+from .scoring.base import apply_goal_trends, compute_referral
 from .scoring.profile_evidence import extract_profile_evidence
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -61,6 +61,13 @@ async def analyze(request: AnalyzeRequest) -> AnalyzeResponse:
             result.overall.profile_evidence = extract_profile_evidence(request.messages)
         except Exception:  # noqa: BLE001 - optional evidence must never block feedback
             logger.warning("profile evidence unavailable")
+    if request.prior_state and request.prior_state.prior_goal_scores:
+        try:
+            apply_goal_trends(
+                result.overall.goal_scores, request.prior_state.prior_goal_scores
+            )
+        except Exception:  # noqa: BLE001 - a failed annotation must never block feedback
+            logger.warning("goal trend annotation unavailable")
     try:
         result.overall.coach_referral = compute_referral(
             result.overall.trajectory, result.overall.profile_evidence
