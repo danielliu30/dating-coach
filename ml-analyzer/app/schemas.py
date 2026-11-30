@@ -262,6 +262,33 @@ class ProfileEvidence(BaseModel):
         return self
 
 
+ReferralReason = Literal[
+    "beyond_text_feedback",
+    "repeated_ignored_constraint",
+    "feelings_not_messages",
+    "stalled_trajectory",
+]
+
+
+class CoachReferral(BaseModel):
+    """Structured handoff to a human coach, per the SUPPORT pillar.
+
+    Present only when recommended - the app renders the booking path and the
+    coach receives ``summary_for_coach`` as session prep. ``recommended`` stays
+    in the model so a judgment-based scorer can later return explicit
+    non-recommendations; ``feelings_not_messages`` and ``beyond_text_feedback``
+    are reserved for that judgment path (v1 computes only the deterministic
+    triggers).
+    """
+
+    recommended: bool
+    reason: ReferralReason
+    summary_for_coach: str = Field(
+        max_length=1000,
+        description="Evidence packet for the human coach: cited patterns and observations, never drafted replies",
+    )
+
+
 class Overall(BaseModel):
     """Conversation-level verdict on the customer's own messages.
 
@@ -292,6 +319,10 @@ class Overall(BaseModel):
     trajectory: Dict[str, Literal["improving", "stable", "recurring", "resolved"]] = Field(
         default_factory=dict,
         description="Per prior open_pattern: recurring when it appears again, resolved when it does not; computed from fingerprints, not model output",
+    )
+    coach_referral: Optional[CoachReferral] = Field(
+        default=None,
+        description="Structured handoff to a human coach; present only when a SUPPORT-pillar trigger fires; computed post-scoring, not model output",
     )
 
 
