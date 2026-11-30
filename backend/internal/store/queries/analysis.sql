@@ -134,7 +134,8 @@ UPDATE notifications SET sent_at = now() WHERE id = $1;
 -- The owner's coaching memory for prior_state: patterns from their most recent
 -- successful analyses, newest first. Flattened and deduplicated in Go.
 -- name: ListRecentPatternsForUser :many
-SELECT a.created_at, (a.overall->'patterns')::jsonb AS patterns
+SELECT a.created_at, (a.overall->'patterns')::jsonb AS patterns,
+       (a.overall->'reps')::jsonb AS reps
 FROM conversations c
 JOIN analysis_results a ON a.conversation_id = c.id
 WHERE c.user_id = sqlc.arg(owner_id)
