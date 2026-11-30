@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -154,6 +155,7 @@ func testRouter(t *testing.T, issuer *auth.TokenIssuer) http.Handler {
 			coaching: coaching.NewHandler(coaching.NewService(nil, nil, payments.Disabled{}, 15*time.Minute, "", "", nil), nil),
 			chat:     chat.NewHandler(chat.NewService(nil, hub), hub, nil, []string{"*"}),
 			analysis: analysis.NewHandler(analysis.NewService(nil, nil, nil), false),
+			probe:    analysis.NewProbeHandler(stubProber{}),
 		},
 	)
 }
@@ -261,4 +263,37 @@ func status(router http.Handler, method, path, token string) int {
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	return rec.Code
+}
+
+type stubProber struct{}
+
+func (stubProber) CoachProbe(_ context.Context, in analysis.MLProbeRequest) (analysis.MLProbeResponse, error) {
+	return analysis.MLProbeResponse{ModelVersion: "v1", Probes: []analysis.MLProbe{{Kind: "before-you-send", Text: "q?"}}}, nil
+}
+
+// TestProbeRouteMounted pins /api/v1/analysis/probe: authenticated, reaches the
+// analyzer seam, and a verify-scoped token is rejected like every private route.
+func TestProbeRouteMounted(t *testing.T) {
+	issuer := auth.NewTokenIssuer("test-secret")
+	router := testRouter(t, issuer)
+	sessionToken, _, err := issuer.Issue(uuid.New(), "user@example.com", auth.RoleUser, auth.ScopeSession, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/analysis/probe", strings.NewReader(`{"draft":"hi"}`))
+	req.Header.Set("Authorization", "Bearer "+sessionToken)
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "before-you-send") {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/analysis/probe", strings.NewReader(`{"draft":"hi"}`))
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated: status=%d", rec.Code)
+	}
 }
