@@ -232,6 +232,44 @@ func (c *MLClient) post(ctx context.Context, path string, in any, out any) error
 	return nil
 }
 
+// MLImageRef is one image for the analyzer's /analyze/images endpoint: inline
+// base64 or an https URL, exactly one set (the analyzer re-validates fail-closed).
+type MLImageRef struct {
+	URL       string `json:"url,omitempty"`
+	Base64    string `json:"base64,omitempty"`
+	MediaType string `json:"media_type,omitempty"`
+}
+
+// MLImageAnalyzeRequest mirrors ml-analyzer's ImageAnalyzeRequest schema.
+type MLImageAnalyzeRequest struct {
+	Images      []MLImageRef `json:"images"`
+	Preferences string       `json:"preferences,omitempty"`
+}
+
+// MLImageAssessment is the analyzer's verdict on one photo.
+type MLImageAssessment struct {
+	Index                int     `json:"index"`
+	ClarityScore         float64 `json:"clarity_score"`
+	IsClear              bool    `json:"is_clear"`
+	SubjectFocusScore    float64 `json:"subject_focus_score"`
+	IsCustomerFocalPoint bool    `json:"is_customer_focal_point"`
+	Feedback             string  `json:"feedback"`
+}
+
+// MLImageOverall is the set-level summary of a photo assessment.
+type MLImageOverall struct {
+	Summary      string   `json:"summary"`
+	Strengths    []string `json:"strengths"`
+	Improvements []string `json:"improvements"`
+}
+
+// MLImageAnalyzeResponse mirrors ml-analyzer's ImageAnalyzeResponse schema.
+type MLImageAnalyzeResponse struct {
+	ModelVersion string              `json:"model_version"`
+	Images       []MLImageAssessment `json:"images"`
+	Overall      MLImageOverall      `json:"overall"`
+}
+
 // MLProbeRequest is the payload sent to the analyzer's /coach/probe endpoint:
 // the thread for context plus the client's unsent draft. The response is
 // open questions only - there is no suggested-text field anywhere in this
@@ -254,6 +292,16 @@ type MLProbe struct {
 type MLProbeResponse struct {
 	ModelVersion string    `json:"model_version"`
 	Probes       []MLProbe `json:"probes"`
+}
+
+// AnalyzeImages asks the analyzer's /analyze/images endpoint to assess profile
+// photos synchronously; nothing is stored. Errors carry the response snippet like Analyze.
+func (c *MLClient) AnalyzeImages(ctx context.Context, in MLImageAnalyzeRequest) (MLImageAnalyzeResponse, error) {
+	var out MLImageAnalyzeResponse
+	if err := c.post(ctx, "/analyze/images", in, &out); err != nil {
+		return MLImageAnalyzeResponse{}, err
+	}
+	return out, nil
 }
 
 // CoachProbe asks the analyzer's /coach/probe endpoint for pre-send probes.

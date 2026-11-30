@@ -133,6 +133,7 @@ func run() error {
 	chatHandler := chat.NewHandler(chat.NewService(pg.Queries, hub), hub, pg.Queries, cfg.CORSOrigins)
 	chatHandler.SetRevocations(denylist)
 	analysisHandler := analysis.NewHandler(analysis.NewService(pg.Pool, pg.Queries, queue), cfg.ProfileScoreEnabled)
+	analysisHandler.SetImages(ml)
 	probeHandler := analysis.NewProbeHandler(ml)
 
 	router := newRouter(cfg, auth.Middleware(issuer, wsTickets, denylist), handlers{
@@ -240,8 +241,13 @@ func newRouter(cfg *config.Config, authenticate func(http.Handler) http.Handler,
 			private.Use(func(next http.Handler) http.Handler {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					limit := int64(httpx.MaxJSONBodyBytes)
-					if r.Method == http.MethodPost && r.URL.Path == "/api/v1/analysis/conversations" {
-						limit = httpx.MaxTranscriptBodyBytes
+					if r.Method == http.MethodPost {
+						switch r.URL.Path {
+						case "/api/v1/analysis/conversations":
+							limit = httpx.MaxTranscriptBodyBytes
+						case "/api/v1/analysis/images":
+							limit = httpx.MaxImageBodyBytes
+						}
 					}
 					httpx.LimitRequestBody(limit)(next).ServeHTTP(w, r)
 				})
