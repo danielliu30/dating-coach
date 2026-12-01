@@ -411,6 +411,11 @@ class ProbeRequest(BaseModel):
         description="The client's unsent message; probed, never rewritten",
     )
     match_name: Optional[str] = Field(default=None, max_length=100)
+    goal: Optional[str] = Field(
+        default=None,
+        max_length=2000,
+        description="Free text: what the client wants this conversation to achieve, so probes can be aimed at it",
+    )
 
     # Same guards as AnalyzeRequest: context is bounded and positions distinct
     # so replayed padding is impossible.

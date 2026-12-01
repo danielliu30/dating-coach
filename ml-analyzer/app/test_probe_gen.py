@@ -44,6 +44,35 @@ def test_answered_streak_does_not_fire() -> None:
     assert not any("in a row" in p.text for p in probes)
 
 
+def test_goal_adds_want_check_after_pause() -> None:
+    probes = before_you_send(ProbeRequest(draft="hey", goal="get to a first date"))
+    assert probes[0].kind == "before-you-send"
+    assert probes[1].kind == "want-check"
+    assert "get to a first date" in probes[1].text
+
+
+def test_blank_goal_adds_no_probe() -> None:
+    probes = before_you_send(ProbeRequest(draft="hey", goal="   \n  "))
+    assert all(p.kind != "want-check" for p in probes)
+
+
+def test_goal_is_flattened_and_bounded() -> None:
+    goal = "  line one\nline two\t" + "x" * 500
+    probes = before_you_send(ProbeRequest(draft="hey", goal=goal))
+    want = next(p for p in probes if p.kind == "want-check")
+    assert "\n" not in want.text and "\t" not in want.text
+    quoted = want.text.split('"')[1]
+    assert len(quoted) == 200
+
+
+def test_goal_probe_respects_cap() -> None:
+    draft = (" ".join(["filler"] * 70)) + "? really?"
+    thread = [msg(i, "self") for i in range(5)]
+    probes = before_you_send(ProbeRequest(draft=draft, thread=thread, goal="see them again"))
+    assert len(probes) <= 4
+    assert any(p.kind == "want-check" for p in probes)
+
+
 def test_probe_cap() -> None:
     draft = (" ".join(["filler"] * 70)) + "? really?"
     thread = [msg(i, "self") for i in range(5)]
