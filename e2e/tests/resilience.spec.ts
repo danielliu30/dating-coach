@@ -73,7 +73,7 @@ test.describe('service outages', () => {
     await stopService('worker');
 
     await openTab(clientPage, 'Analyse');
-    await expect(clientPage.getByText('Analyse a conversation')).toBeVisible();
+    await expect(clientPage.getByText('What do you want feedback on?')).toBeVisible();
     const title = `Outage ${Date.now()}`;
     await field(clientPage, 'Title').fill(title);
     await button(clientPage, 'Use the example').click();
