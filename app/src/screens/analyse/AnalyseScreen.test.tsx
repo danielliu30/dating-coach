@@ -4,7 +4,12 @@ import React from 'react';
 import AnalyseScreen from './AnalyseScreen';
 
 jest.mock('../../api/client', () => ({
-  api: { submitConversation: jest.fn(), transcribeChat: jest.fn(), analyzeImages: jest.fn() },
+  api: {
+    submitConversation: jest.fn(),
+    transcribeChat: jest.fn(),
+    analyzeImages: jest.fn(),
+    coachProbe: jest.fn(),
+  },
 }));
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 
@@ -24,6 +29,9 @@ describe('AnalyseScreen', () => {
     fireEvent.press(screen.getByRole('radio', { name: 'Photos' }));
     expect(screen.getByText('Choose photos')).toBeTruthy();
     expect(screen.queryByPlaceholderText(/^me: your profile says you bake/)).toBeNull();
+
+    fireEvent.press(screen.getByRole('radio', { name: 'Draft check' }));
+    expect(screen.getByText('Check my draft')).toBeTruthy();
 
     fireEvent.press(screen.getByRole('radio', { name: 'Conversation' }));
     expect(screen.getByPlaceholderText(/^me: your profile says you bake/)).toBeTruthy();

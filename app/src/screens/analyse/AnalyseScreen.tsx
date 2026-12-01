@@ -7,12 +7,14 @@ import { Button, Chip, Screen } from '../../components/ui';
 import type { AnalysisStackParams } from '../../navigation/types';
 import { ConversationPanel } from './ConversationPanel';
 import { PhotosPanel } from './PhotosPanel';
+import { ProbePanel } from './ProbePanel';
 
-type AnalyseMode = 'conversation' | 'photos';
+type AnalyseMode = 'conversation' | 'photos' | 'check';
 
 const MODES: { id: AnalyseMode; label: string }[] = [
   { id: 'conversation', label: 'Conversation' },
   { id: 'photos', label: 'Photos' },
+  { id: 'check', label: 'Draft check' },
 ];
 
 /**
@@ -31,7 +33,7 @@ export default function AnalyseScreen({
       <PageHeader
         eyebrow="Analyse"
         title="What do you want feedback on?"
-        subtitle="Pick a mode below — conversations get scored stretch by stretch, photos get a verdict on clarity and focus."
+        subtitle="Pick a mode below — conversations get scored stretch by stretch, photos get a verdict, drafts get a pre-send check."
         gradient="sunrise"
         aside={<IconDisc icon="sparkles-outline" hue="sun" size={52} />}
       />
@@ -51,6 +53,9 @@ export default function AnalyseScreen({
       </View>
       <View style={mode === 'photos' ? undefined : styles.hidden}>
         <PhotosPanel />
+      </View>
+      <View style={mode === 'check' ? undefined : styles.hidden}>
+        <ProbePanel />
       </View>
       <Button
         label="Past analyses"
