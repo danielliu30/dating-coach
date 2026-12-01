@@ -20,7 +20,7 @@ import ForgotPasswordScreen from '../screens/ForgotPasswordScreen';
 import SignUpScreen from '../screens/SignUpScreen';
 import PhotoFeedbackScreen from '../screens/PhotoFeedbackScreen';
 import PhotoResultScreen from '../screens/PhotoResultScreen';
-import SubmitConversationScreen from '../screens/SubmitConversationScreen';
+import AnalyseScreen from '../screens/analyse/AnalyseScreen';
 import ThreadsScreen from '../screens/ThreadsScreen';
 import VerifyEmailScreen from '../screens/VerifyEmailScreen';
 import { useAuth } from '../state/auth';
@@ -115,7 +115,7 @@ function ChatsNavigator(): React.ReactElement {
 function AnalysisNavigator(): React.ReactElement {
   return (
     <AnalysisStack.Navigator screenOptions={stackOptions}>
-      <AnalysisStack.Screen name="Submit" component={SubmitConversationScreen} options={{ headerShown: false }} />
+      <AnalysisStack.Screen name="Submit" component={AnalyseScreen} options={{ headerShown: false }} />
       <AnalysisStack.Screen name="Photos" component={PhotoFeedbackScreen} options={{ title: 'Photo feedback' }} />
       <AnalysisStack.Screen
         name="PhotoResult"
