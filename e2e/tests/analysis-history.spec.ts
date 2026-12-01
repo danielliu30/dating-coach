@@ -106,9 +106,11 @@ test('stored analyses expose originals and list under their own sections', async
   await test.step('a photo row reopens the stored images and verdicts', async () => {
     await page.goto('/analyse/history');
     await page.getByText(/1 of 1 inspected photos pass/).click();
-    await expect(page.getByText('Your photos, reviewed')).toBeVisible();
+    await page.getByText('Your photos, reviewed').waitFor();
     await expect(page.getByText('The set')).toBeVisible();
-    await expect(page.getByText(/1 of 1 inspected photos pass/).first()).toBeVisible();
+    // The history screen stays mounted under PhotoResult, so the same summary
+    // text resolves twice — keep only the visible (top) match.
+    await expect(page.getByText(/1 of 1 inspected photos pass/).filter({ visible: true })).toBeVisible();
   });
 
   await test.step('the result screen expands to show the original transcript', async () => {
