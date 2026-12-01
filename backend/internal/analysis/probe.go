@@ -3,6 +3,7 @@ package analysis
 import (
 	"context"
 	"net/http"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/danielliu30/dating-coach/backend/internal/httpx"
@@ -15,6 +16,7 @@ const (
 	probeMaxThreadChars  = 20_000
 	probeMaxThreadMsgs   = 50
 	probeMaxMessageChars = 4000
+	probeMaxGoalChars    = 2000
 )
 
 // Prober is the narrow ml-client seam the probe handler needs; *MLClient
@@ -42,11 +44,13 @@ func (h *ProbeHandler) Post(w http.ResponseWriter, r *http.Request) {
 }
 
 // ProbeInput is the decoded POST /analysis/probe body: the thread for context
-// (positions are assigned by index) plus the client's unsent draft.
+// (positions are assigned by index), the client's unsent draft, and an
+// optional goal the probes are aimed at.
 type ProbeInput struct {
 	Draft     string          `json:"draft"`
 	Thread    []SubmitMessage `json:"thread"`
 	MatchName string          `json:"match_name"`
+	Goal      string          `json:"goal"`
 }
 
 // probe handles POST /: validates the draft and thread, assigns positions by
@@ -65,6 +69,7 @@ func (h *ProbeHandler) probe(w http.ResponseWriter, r *http.Request) {
 	for i, m := range in.Thread {
 		mlIn.Thread = append(mlIn.Thread, MLMessage{Position: int32(i), Sender: m.Sender, Body: m.Body})
 	}
+	mlIn.Goal = strings.TrimSpace(in.Goal)
 	out, err := h.prober.CoachProbe(r.Context(), mlIn)
 	if err != nil {
 		respondErr(w, err, "could not probe draft")
@@ -76,6 +81,9 @@ func (h *ProbeHandler) probe(w http.ResponseWriter, r *http.Request) {
 func validateProbeInput(in ProbeInput) error {
 	draftLen := utf8.RuneCountInString(in.Draft)
 	if draftLen == 0 || draftLen > probeMaxDraftChars {
+		return ErrInvalidInput
+	}
+	if utf8.RuneCountInString(strings.TrimSpace(in.Goal)) > probeMaxGoalChars {
 		return ErrInvalidInput
 	}
 	if len(in.Thread) > probeMaxThreadMsgs {

@@ -271,13 +271,15 @@ type MLImageAnalyzeResponse struct {
 }
 
 // MLProbeRequest is the payload sent to the analyzer's /coach/probe endpoint:
-// the thread for context plus the client's unsent draft. The response is
+// the thread for context plus the client's unsent draft and optional goal.
+// The response is
 // open questions only - there is no suggested-text field anywhere in this
 // contract: the client always writes their own messages.
 type MLProbeRequest struct {
 	Thread    []MLMessage `json:"thread,omitempty"`
 	Draft     string      `json:"draft"`
 	MatchName string      `json:"match_name,omitempty"`
+	Goal      string      `json:"goal,omitempty"`
 }
 
 // MLProbe mirrors ml-analyzer's Probe schema: an open question of a given

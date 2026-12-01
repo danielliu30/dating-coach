@@ -1072,6 +1072,7 @@ paths:
               properties:
                 draft: { type: string, maxLength: 4000 }
                 match_name: { type: string }
+                goal: { type: string, maxLength: 2000 }
                 thread:
                   type: array
                   maxItems: 50
