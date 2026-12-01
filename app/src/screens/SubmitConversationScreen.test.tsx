@@ -165,7 +165,7 @@ describe('SubmitConversationScreen', () => {
 
   it('"Open" on Past analyses navigates to History', () => {
     render(<SubmitConversationScreen {...props} />);
-    fireEvent.press(screen.getAllByText('Open')[1]);
+    fireEvent.press(screen.getByText('Open'));
     expect(navigation.navigate).toHaveBeenCalledWith('History');
   });
 });
