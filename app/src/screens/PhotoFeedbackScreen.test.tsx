@@ -10,11 +10,6 @@ jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 
 const mockedApi = api as jest.Mocked<typeof api>;
 const mockedPicker = ImagePicker.launchImageLibraryAsync as jest.Mock;
-const navigation = { navigate: jest.fn() };
-const props = { navigation, route: { key: 'Photos', name: 'Photos' } } as unknown as React.ComponentProps<
-  typeof PhotoFeedbackScreen
->;
-
 const asset = (over: Record<string, unknown> = {}) => ({
   uri: 'file:///photo1.jpg',
   base64: 'aGVsbG8=',
@@ -54,7 +49,7 @@ describe('PhotoFeedbackScreen', () => {
   beforeEach(() => jest.clearAllMocks());
 
   it('refuses to submit with no photos', () => {
-    render(<PhotoFeedbackScreen {...props} />);
+    render(<PhotoFeedbackScreen />);
     fireEvent.press(screen.getByText('Get feedback'));
     expect(screen.getByText('Choose at least one photo first.')).toBeTruthy();
     expect(mockedApi.analyzeImages).not.toHaveBeenCalled();
@@ -63,7 +58,7 @@ describe('PhotoFeedbackScreen', () => {
   it('keeps picked photos out of the request until submit and renders the verdict', async () => {
     mockedPicker.mockResolvedValue({ canceled: false, assets: [asset()] });
     mockedApi.analyzeImages.mockResolvedValue(result);
-    render(<PhotoFeedbackScreen {...props} />);
+    render(<PhotoFeedbackScreen />);
 
     fireEvent.press(screen.getByText('Choose photos'));
     await screen.findByLabelText('Remove photo 1');
@@ -85,7 +80,7 @@ describe('PhotoFeedbackScreen', () => {
     const many = Array.from({ length: 12 }, (_, i) => asset({ uri: `file:///p${i}.png`, fileName: `p${i}.png`, mimeType: 'image/png' }));
     many.push(asset({ uri: 'file:///nob64.png', base64: null, fileName: 'nob64.png' }));
     mockedPicker.mockResolvedValue({ canceled: false, assets: many });
-    render(<PhotoFeedbackScreen {...props} />);
+    render(<PhotoFeedbackScreen />);
 
     fireEvent.press(screen.getByText('Choose photos'));
     await screen.findByLabelText('Remove photo 10');
@@ -96,7 +91,7 @@ describe('PhotoFeedbackScreen', () => {
   it('shows the API error when analysis fails', async () => {
     mockedPicker.mockResolvedValue({ canceled: false, assets: [asset()] });
     mockedApi.analyzeImages.mockRejectedValue(new Error('analyzer down'));
-    render(<PhotoFeedbackScreen {...props} />);
+    render(<PhotoFeedbackScreen />);
 
     fireEvent.press(screen.getByText('Choose photos'));
     await screen.findByLabelText('Remove photo 1');

@@ -1,16 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
+import type { NavigationProp } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { api } from '../api/client';
-import type { SubmitMessage } from '../api/types';
-import { MAX_ANALYSIS_IMAGES, assetToImageInput } from '../images';
-import { IconDisc, PageHeader, SectionHeader, StatRow, StatTile } from '../components/kit';
-import { Button, Field, Screen } from '../components/ui';
-import type { AnalysisStackParams } from '../navigation/types';
-import { colors, fonts, radii, shared, type } from '../theme';
+import { api } from '../../api/client';
+import type { SubmitMessage } from '../../api/types';
+import { MAX_ANALYSIS_IMAGES, assetToImageInput } from '../../images';
+import { IconDisc, SectionHeader, StatRow, StatTile } from '../../components/kit';
+import { Button, Field } from '../../components/ui';
+import type { AnalysisStackParams } from '../../navigation/types';
+import { colors, fonts, radii, shared, type } from '../../theme';
 
 const STEPS: { icon: React.ComponentProps<typeof Ionicons>['name']; title: string; text: string }[] = [
   { icon: 'clipboard-outline', title: 'Paste the chat', text: 'One message per line, "me:" or "them:" first.' },
@@ -54,9 +54,17 @@ export function parseTranscript(raw: string): { messages: SubmitMessage[]; error
   return { messages, errors };
 }
 
-export default function SubmitConversationScreen({
+/**
+ * Conversation analysis panel: paste a transcript (or import chat
+ * screenshots), submit it for scoring, and land on the result screen. Used by
+ * the unified Analyse screen; kept mounted by the parent so toggling modes
+ * does not lose a half-written transcript.
+ */
+export function ConversationPanel({
   navigation,
-}: NativeStackScreenProps<AnalysisStackParams, 'Submit'>): React.ReactElement {
+}: {
+  navigation: NavigationProp<AnalysisStackParams>;
+}): React.ReactElement {
   const [title, setTitle] = useState('');
   const [platform, setPlatform] = useState('hinge');
   const [matchName, setMatchName] = useState('');
@@ -133,14 +141,7 @@ export default function SubmitConversationScreen({
   const matchCount = parsed.messages.length - selfCount;
 
   return (
-    <Screen>
-      <PageHeader
-        eyebrow="Conversation feedback"
-        title="Analyse a conversation"
-        subtitle="Paste a chat and get per-stretch feedback on where it is engaging and where it drags."
-        gradient="sunrise"
-        aside={<IconDisc icon="sparkles-outline" hue="sun" size={52} />}
-      />
+    <>
       <View style={styles.steps}>
         {STEPS.map((step, i) => (
           <View key={step.title} style={styles.step}>
@@ -195,23 +196,7 @@ export default function SubmitConversationScreen({
         <Button label="Import from screenshot" icon="image-outline" variant="secondary" onPress={importScreenshot} loading={importing} />
         <Button label="Use the example" icon="document-text-outline" variant="secondary" onPress={() => setRaw(SAMPLE)} />
       </View>
-      <View style={styles.history}>
-        <IconDisc icon="images-outline" hue="rose" size={40} />
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={type.subheading}>Photo feedback</Text>
-          <Text style={type.caption}>Pick profile photos and get a verdict on clarity and focus.</Text>
-        </View>
-        <Button label="Open photos" icon="arrow-forward" variant="secondary" onPress={() => navigation.navigate('Photos')} />
-      </View>
-      <View style={styles.history}>
-        <IconDisc icon="time-outline" hue="sun" size={40} />
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={type.subheading}>Past analyses</Text>
-          <Text style={type.caption}>Revisit earlier conversations and see how your patterns shift.</Text>
-        </View>
-        <Button label="Open" icon="arrow-forward" variant="secondary" onPress={() => navigation.navigate('History')} />
-      </View>
-    </Screen>
+    </>
   );
 }
 
@@ -235,13 +220,5 @@ const styles = StyleSheet.create({
     padding: 10,
     borderRadius: radii.md,
     backgroundColor: colors.noticeBg,
-  },
-  history: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 14,
-    borderRadius: radii.lg,
-    backgroundColor: colors.sunTint,
   },
 });
