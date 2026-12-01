@@ -120,7 +120,8 @@ test('stored analyses expose originals and list under their own sections', async
     await expect(page.getByText('Overall engagement')).toBeVisible({ timeout: 90_000 });
 
     await button(page, 'Original transcript').click();
-    await expect(page.getByText('hey, how was your weekend?')).toBeVisible();
-    await expect(page.getByText('pretty good! yours?')).toBeVisible();
+    // Exact match: the analyzer's pattern text also quotes these messages.
+    await expect(page.getByText('hey, how was your weekend?', { exact: true })).toBeVisible();
+    await expect(page.getByText('pretty good! yours?', { exact: true })).toBeVisible();
   });
 });
