@@ -73,6 +73,18 @@ def test_goal_probe_respects_cap() -> None:
     assert any(p.kind == "want-check" for p in probes)
 
 
+def test_cap_trims_draft_probes_before_the_streak_probe() -> None:
+    # pause + want-check + length + multi-question + streak = 5 candidates;
+    # the anchored streak probe must survive the cap.
+    draft = (" ".join(["filler"] * 70)) + "? really? yes?"
+    thread = [msg(i, "self") for i in range(5)]
+    probes = before_you_send(ProbeRequest(draft=draft, thread=thread, goal="see them again"))
+    assert len(probes) == 4
+    assert any(p.kind == "want-check" for p in probes)
+    assert any("in a row" in p.text for p in probes)
+    assert not any("which one do you actually want answered" in p.text for p in probes)
+
+
 def test_probe_cap() -> None:
     draft = (" ".join(["filler"] * 70)) + "? really?"
     thread = [msg(i, "self") for i in range(5)]

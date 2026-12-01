@@ -58,8 +58,9 @@ def before_you_send(request: ProbeRequest) -> list[Probe]:
         )
 
     word_count = len(_WORD.findall(request.draft))
+    draft_probes: list[Probe] = []
     if word_count >= LONG_DRAFT_WORDS:
-        probes.append(
+        draft_probes.append(
             Probe(
                 kind="pattern-probe",
                 text="That is a long send - what is the one thing you want them to take from it?",
@@ -67,7 +68,7 @@ def before_you_send(request: ProbeRequest) -> list[Probe]:
         )
 
     if request.draft.count("?") >= MULTI_QUESTION:
-        probes.append(
+        draft_probes.append(
             Probe(
                 kind="pattern-probe",
                 text="Several questions in one message - which one do you actually want answered?",
@@ -82,16 +83,22 @@ def before_you_send(request: ProbeRequest) -> list[Probe]:
             streak += 1
         else:
             break
+    streak_probe = None
     if streak >= UNANSWERED_STREAK and tail:
-        probes.append(
-            Probe(
-                kind="pattern-probe",
-                text=(
-                    f"This would be message {streak + 1} in a row without a reply - "
-                    "what are you hoping this one changes?"
-                ),
-                anchor_positions=[m.position for m in ordered[-streak:][:6]],
-            )
+        streak_probe = Probe(
+            kind="pattern-probe",
+            text=(
+                f"This would be message {streak + 1} in a row without a reply - "
+                "what are you hoping this one changes?"
+            ),
+            anchor_positions=[m.position for m in ordered[-streak:][:6]],
         )
 
+    # The cap is 4: the anchored streak probe outranks the draft-only feature
+    # probes, so overflow trims those first (multi-question, then length).
+    while len(probes) + len(draft_probes) + (1 if streak_probe else 0) > MAX_PROBES and draft_probes:
+        draft_probes.pop()
+    probes.extend(draft_probes)
+    if streak_probe is not None:
+        probes.append(streak_probe)
     return probes[:MAX_PROBES]
