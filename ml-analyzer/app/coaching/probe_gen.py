@@ -8,6 +8,7 @@ with no model at all.
 """
 
 import re
+from typing import Optional
 
 from ..schemas import Probe, ProbeRequest
 
@@ -17,6 +18,14 @@ MAX_PROBES = 4
 LONG_DRAFT_WORDS = 60
 MULTI_QUESTION = 2
 UNANSWERED_STREAK = 2
+GOAL_CHARS = 200
+
+
+def _goal_text(goal: Optional[str]) -> str:
+    """The client's stated goal flattened to one bounded line for probe text."""
+    if not goal:
+        return ""
+    return " ".join(goal.split())[:GOAL_CHARS]
 
 
 def before_you_send(request: ProbeRequest) -> list[Probe]:
@@ -26,7 +35,8 @@ def before_you_send(request: ProbeRequest) -> list[Probe]:
     feature of the draft: length relative to a normal send, several questions
     stacked into one message, or a send that would extend an unanswered
     streak. Anchors cite the client's own thread messages where the feature
-    lives in the thread rather than the draft.
+    lives in the thread rather than the draft. A stated goal adds a
+    want-check probe right behind the pause question.
     """
     probes = [
         Probe(
@@ -34,6 +44,18 @@ def before_you_send(request: ProbeRequest) -> list[Probe]:
             text="Before this goes out: what do you want them to feel reading it?",
         )
     ]
+
+    goal = _goal_text(request.goal)
+    if goal:
+        probes.append(
+            Probe(
+                kind="want-check",
+                text=(
+                    f"You said your goal is \"{goal}\" - does this draft move toward that, "
+                    "or is it just filling the silence?"
+                ),
+            )
+        )
 
     word_count = len(_WORD.findall(request.draft))
     if word_count >= LONG_DRAFT_WORDS:

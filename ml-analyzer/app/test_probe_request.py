@@ -6,7 +6,14 @@ from app.schemas import Message, ProbeRequest
 
 def test_probe_request_defaults() -> None:
     req = ProbeRequest(draft="want to grab drinks friday?")
-    assert req.thread == [] and req.match_name is None
+    assert req.thread == [] and req.match_name is None and req.goal is None
+
+
+def test_probe_request_goal_bounds() -> None:
+    req = ProbeRequest(draft="hi", goal="get to a first date")
+    assert req.goal == "get to a first date"
+    with pytest.raises(ValidationError):
+        ProbeRequest(draft="hi", goal="x" * 2001)
 
 
 def test_probe_request_rejects_empty_and_giant_drafts() -> None:
