@@ -44,6 +44,20 @@ describe('ProbePanel', () => {
     expect(screen.getByText('Your goal')).toBeTruthy();
   });
 
+  it('clears stale probes when the goal changes', async () => {
+    mocked.coachProbe.mockResolvedValue({
+      model_version: 'probe-v1',
+      probes: [{ kind: 'before-you-send', text: 'Before this goes out: what do you want them to feel reading it?' }],
+    });
+    render(<ProbePanel />);
+    fireEvent.changeText(draftInput(), 'hey');
+    fireEvent.press(screen.getByText('Check my draft'));
+    expect(await screen.findByText(/Before this goes out/)).toBeTruthy();
+
+    fireEvent.press(screen.getByRole('radio', { name: 'Get to a first date' }));
+    expect(screen.queryByText(/Before this goes out/)).toBeNull();
+  });
+
   it('says so when there is nothing worth pausing on', async () => {
     mocked.coachProbe.mockResolvedValue({ model_version: 'probe-v1', probes: [] });
     render(<ProbePanel />);

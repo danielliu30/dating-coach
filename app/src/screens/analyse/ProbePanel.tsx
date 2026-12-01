@@ -68,7 +68,10 @@ export function ProbePanel(): React.ReactElement {
           label="Your goal (optional)"
           hint="What should this conversation achieve?"
           value={goal}
-          onChangeText={setGoal}
+          onChangeText={(text) => {
+            setGoal(text);
+            setProbes(null);
+          }}
           presets={PROBE_GOAL_PRESETS}
         />
         {error ? <Text style={shared.error}>{error}</Text> : null}
