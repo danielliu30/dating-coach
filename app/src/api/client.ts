@@ -17,6 +17,7 @@ import type {
   ImageAnalysisDetail,
   ImageAnalysisSummary,
   Outcome,
+  ProbeResult,
   Profile,
   ProfileScore,
   ReviewSummary,
@@ -539,6 +540,16 @@ export class ApiClient {
   /** Reads chat screenshots back into transcript messages; nothing is stored. */
   transcribeChat(input: { images: AnalysisImageInput[]; platform?: string }) {
     return this.request<ChatTranscribeResult>('POST', '/analysis/transcribe', input);
+  }
+
+  /** Pre-send coaching probes for an unsent draft; open questions only, nothing stored. */
+  coachProbe(input: {
+    draft: string;
+    thread?: SubmitMessage[];
+    match_name?: string;
+    goal?: string;
+  }) {
+    return this.request<ProbeResult>('POST', '/analysis/probe', input);
   }
 
   latestResult(conversationID: string) {
