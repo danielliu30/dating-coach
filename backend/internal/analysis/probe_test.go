@@ -41,11 +41,25 @@ func TestProbeReturnsTypedProbes(t *testing.T) {
 	if prober.got.Draft != "how was work?" || len(prober.got.Thread) != 2 {
 		t.Fatalf("request %+v", prober.got)
 	}
+	if prober.got.Goal != "" {
+		t.Fatalf("goal should be omitted when not sent, got %q", prober.got.Goal)
+	}
 	if prober.got.Thread[1].Position != 1 || prober.got.Thread[0].Sender != "self" {
 		t.Fatalf("thread positions %+v", prober.got.Thread)
 	}
 	if !strings.Contains(rec.Body.String(), "before-you-send") {
 		t.Fatalf("body %s", rec.Body.String())
+	}
+}
+
+func TestProbeForwardsGoal(t *testing.T) {
+	prober := &stubProber{}
+	rec := probeRequest(t, NewProbeHandler(prober), `{"draft":"hi","goal":"  get to a first date  "}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d body %s", rec.Code, rec.Body.String())
+	}
+	if prober.got.Goal != "get to a first date" {
+		t.Fatalf("goal %q", prober.got.Goal)
 	}
 }
 
@@ -55,6 +69,7 @@ func TestProbeRejectsInvalidInput(t *testing.T) {
 		`{"draft":""}`,
 		`{}`,
 		`{"draft":"` + strings.Repeat("x", 4001) + `"}`,
+		`{"draft":"hi","goal":"` + strings.Repeat("x", 2001) + `"}`,
 		`{"draft":"hi","thread":[{"sender":"them","body":"hi"}]}`,
 	} {
 		if rec := probeRequest(t, h, body); rec.Code != http.StatusBadRequest {
