@@ -13,7 +13,7 @@ import { button } from '../helpers/ui';
  * Runs against the heuristic analyzers.
  */
 
-test('stored analyses expose originals and list under their own sections', async ({ context }) => {
+test('stored analyses expose originals and list under their own sections', async ({ browser, context }) => {
   const { page, token } = await signUpAndVerify(context, makeAccount('analysis-history', 'user'));
 
   let conversationID = '';
@@ -83,11 +83,16 @@ test('stored analyses expose originals and list under their own sections', async
     expect(detail.body?.images[0]?.base64).toBe(PNG_BASE64);
     expect(detail.body?.result.model_version).toContain('image-');
 
-    // Someone else's id is refused.
-    const other = await signUpAndVerify(context, makeAccount('analysis-history-other', 'user'));
-    const forbidden = await api('GET', `/analysis/images/${imageAnalysisID}`, { token: other.token });
-    expect(forbidden.status).toBe(403);
-    void other.page;
+    // Someone else's id is refused; a second account needs its own context
+    // because the session lives in localStorage.
+    const strangerCtx = await browser.newContext();
+    try {
+      const other = await signUpAndVerify(strangerCtx, makeAccount('analysis-history-other', 'user'));
+      const forbidden = await api('GET', `/analysis/images/${imageAnalysisID}`, { token: other.token });
+      expect(forbidden.status).toBe(403);
+    } finally {
+      await strangerCtx.close();
+    }
   });
 
   await test.step('history splits text and image analyses into labelled sections', async () => {
