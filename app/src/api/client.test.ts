@@ -426,6 +426,28 @@ describe('ApiClient wrappers', () => {
     expect(renew).not.toHaveBeenCalled();
   });
 
+  it('coachProbe posts the draft, thread and goal to /analysis/probe', async () => {
+    fetchMock.mockResolvedValueOnce(
+      reply(200, { model_version: 'v1', probes: [{ kind: 'want-check', text: 'why?' }] }),
+    );
+    const out = await new ApiClient().coachProbe({
+      draft: 'want to grab drinks friday?',
+      thread: [{ sender: 'self', body: 'hey' }],
+      match_name: 'Sam',
+      goal: 'get to a first date',
+    });
+    const { url, init } = lastRequest();
+    expect(url).toBe(`${API_BASE_URL}${API_PREFIX}/analysis/probe`);
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual({
+      draft: 'want to grab drinks friday?',
+      thread: [{ sender: 'self', body: 'hey' }],
+      match_name: 'Sam',
+      goal: 'get to a first date',
+    });
+    expect(out.probes[0].kind).toBe('want-check');
+  });
+
   it('labelConversation fills the nulls the API expects', async () => {
     fetchMock.mockResolvedValueOnce(reply(200, {}));
     await new ApiClient().labelConversation('c1', { outcome: 'date_set', consented: true });
