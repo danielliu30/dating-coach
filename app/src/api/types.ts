@@ -344,4 +344,19 @@ export interface ChatTranscribeResult {
   warning?: string | null;
 }
 
+export type ProbeKind = 'pattern-probe' | 'want-check' | 'before-you-send' | 'feeling-surface';
+
+/** One open coaching question from POST /analysis/probe; never a suggested reply. */
+export interface CoachingProbe {
+  kind: ProbeKind;
+  text: string;
+  anchor_positions?: number[];
+}
+
+/** Response of POST /analysis/probe: probes to sit with before a draft is sent. */
+export interface ProbeResult {
+  model_version: string;
+  probes: CoachingProbe[];
+}
+
 export type Outcome = 'ghosted' | 'kept_talking' | 'number_exchanged' | 'date_set';
