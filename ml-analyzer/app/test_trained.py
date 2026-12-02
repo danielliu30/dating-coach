@@ -219,3 +219,21 @@ def test_trained_without_prior_state_has_empty_memory(tmp_path, monkeypatch: pyt
     result = asyncio.run(scorer.analyze(_request()))
     assert result.overall.trajectory == {}
     assert result.overall.reps == []
+
+
+def test_trained_goal_scores_cover_requested_areas(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Requested focus areas surface as overall.goal_scores on the trained path, in request order."""
+    scorer = _trained_with_patterns(tmp_path, monkeypatch, [])
+    request = _request()
+    request.focus_areas = ["feedback", "agency"]
+    result = asyncio.run(scorer.analyze(request))
+    assert [g.goal for g in result.overall.goal_scores] == ["feedback", "agency"]
+
+
+def test_trained_goal_scores_omit_unsupported_and_absent_areas(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Areas the heuristic cannot score (support) and requests with no focus areas both yield []."""
+    scorer = _trained_with_patterns(tmp_path, monkeypatch, [])
+    unsupported = _request()
+    unsupported.focus_areas = ["support"]
+    assert asyncio.run(scorer.analyze(unsupported)).overall.goal_scores == []
+    assert asyncio.run(scorer.analyze(_request())).overall.goal_scores == []
