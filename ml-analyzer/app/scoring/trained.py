@@ -28,6 +28,7 @@ from .heuristic import (
     _strengths,
     _summary,
     conversation_patterns,
+    goal_scores,
     reciprocity_patterns,
     reflection_questions,
     review_self_messages,
@@ -133,6 +134,7 @@ class TrainedScorer(Scorer):
                 request.prior_state.open_patterns if request.prior_state else [], detected),
             reps=update_reps(
                 request.prior_state.open_reps if request.prior_state else [], detected),
+            goal_scores=goal_scores(reviews, request.messages, request.focus_areas),
         )
 
         prose = [s.comment for s in segments] + [overall.summary]
