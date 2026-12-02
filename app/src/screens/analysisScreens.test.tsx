@@ -58,6 +58,9 @@ describe('AnalysisHistoryScreen', () => {
     mocked.imageAnalyses.mockResolvedValue([]);
   });
 
+  // The SectionList render sits near jest's 5s cap on CI runners.
+  const HISTORY_TIMEOUT = 20_000;
+
   it('opens a conversation via latestResult and navigates to Result', async () => {
     mocked.conversations.mockResolvedValue([
       { id: 'conv1', title: 'Sourdough', platform: 'hinge', match_name: 'Sam', created_at: '2030-01-01T00:00:00Z' },
@@ -76,20 +79,20 @@ describe('AnalysisHistoryScreen', () => {
       expect(navigation.navigate).toHaveBeenCalledWith('Result', { analysisID: 'a9', conversationID: 'conv1' }),
     );
     expect(mocked.latestResult).toHaveBeenCalledWith('conv1');
-  });
+  }, HISTORY_TIMEOUT);
 
   it('empty-state action navigates to Submit', async () => {
     mocked.conversations.mockResolvedValue([]);
     render(<AnalysisHistoryScreen {...props} />);
     fireEvent.press(await screen.findByText('Analyse a conversation'));
     expect(navigation.navigate).toHaveBeenCalledWith('Submit');
-  });
+  }, HISTORY_TIMEOUT);
 
   it('renders the load error', async () => {
     mocked.conversations.mockRejectedValue(new Error('history offline'));
     render(<AnalysisHistoryScreen {...props} />);
     await screen.findByText('history offline');
-  });
+  }, HISTORY_TIMEOUT);
 
   it('lists photo analyses under their own section and opens PhotoResult', async () => {
     mocked.conversations.mockResolvedValue([
@@ -113,7 +116,7 @@ describe('AnalysisHistoryScreen', () => {
 
     fireEvent.press(screen.getByText('A solid set.'));
     expect(navigation.navigate).toHaveBeenCalledWith('PhotoResult', { imageAnalysisID: 'ia1' });
-  });
+  }, HISTORY_TIMEOUT);
 });
 
 describe('AnalysisResultScreen', () => {
