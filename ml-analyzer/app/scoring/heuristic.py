@@ -786,7 +786,7 @@ def goal_scores(
 
 
 class HeuristicScorer(Scorer):
-    version = "heuristic-v7"
+    version = "heuristic-v8"
 
     def __init__(self, segment_size: int = 4) -> None:
         self.segment_size = segment_size
