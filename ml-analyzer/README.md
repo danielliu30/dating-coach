@@ -206,9 +206,11 @@ about the coach's stance rather than anything in the messages, so the
 heuristic never scores it.
 
 `label` is always derived from the score (≥0.66 engaging, ≥0.4 neutral, else
-flat), so it is consistent across backends. `comment`, `summary` and
-`improvements` describe reply outcomes (no reply / short reply / engaged
-reply) and hand them back as something to think about; they never contain a
+flat), so it is consistent across backends. `comment` and `summary` describe
+reply outcomes (no reply / short reply / engaged reply). `improvements` cite
+the customer's own messages, group recurring flat-message shapes, state the
+visible outcome and end in an open direction the customer controls
+(specificity, disclosure, intention or investment); they never contain a
 drafted message and never state why the match replied the way they did (both
 enforced by the LLM parser, with fallback to the heuristic scorer).
 

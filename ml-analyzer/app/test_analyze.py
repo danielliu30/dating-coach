@@ -233,7 +233,7 @@ def test_heuristic_feedback_numbers_messages_from_one() -> None:
 
     prose = "\n".join(response.overall.strengths + response.overall.improvements)
     assert "Message 3 landed" in prose
-    assert "Message 1 ('Hey') only drew a short reply ('hi')" in prose
+    assert "Message 1 ('Hey') closes the loop" in prose
     # The wire contract stays 0-based whatever the prose says.
     assert [(s.start_position, s.end_position) for s in response.segments] == [(0, 1), (2, 3)]
 
@@ -272,12 +272,65 @@ def test_heuristic_feedback_hints_without_drafting_replies() -> None:
 
     assert response.overall.strengths == ["Message 1 landed: it drew a detailed reply ('My sister said the ridge views are wort…')."]
     assert response.overall.improvements == [
-        "Message 3 ('Nice') only drew a short reply ('ok'). That's the pattern, not the reason — is it worth thinking about?",
-        "Message 5 ('So what are you up to this weekend?') got no reply. That's the pattern, not the reason — is it worth thinking about?",
+        "Message 3 ('Nice') closes the loop with a status, acknowledgement or plan but little texture, opinion or forward thread. "
+        "The reply was short ('ok'). Worth opening up: what part of your experience felt worth sharing, and what were you curious about on their side?",
+        "Message 5 ('So what are you up to this weekend?') is a broad check-in or plans question that can be answered on autopilot. "
+        "No reply is recorded after it. Worth sharpening: what were you actually curious to learn, and what detail, context or point of view "
+        "would make the exchange feel more personal?",
     ]
     for hint in response.overall.improvements:
         assert "ask" not in hint.lower() and "say" not in hint.lower()
     assert "fellow climber" in response.overall.summary
+
+
+def test_heuristic_improvements_pair_message_patterns_with_open_direction() -> None:
+    """Repeated flat small talk is synthesised into specific patterns with an actionable but non-prescriptive direction."""
+    request = AnalyzeRequest(
+        conversation_id="conv-smalltalk",
+        messages=[
+            Message(position=0, sender="self", body="Hey, how’s your week going?"),
+            Message(position=1, sender="match", body="Pretty good, you?"),
+            Message(position=2, sender="self", body="Good. Just busy with work."),
+            Message(position=3, sender="match", body="Same lol"),
+            Message(position=4, sender="self", body="Any plans this weekend?"),
+            Message(position=5, sender="match", body="Not really. You?"),
+            Message(position=6, sender="self", body="Nah, probably just chill."),
+            Message(position=7, sender="match", body="Nice haha"),
+        ],
+    )
+    response = asyncio.run(HeuristicScorer(segment_size=4).analyze(request))
+
+    assert response.overall.improvements == [
+        "Message 1 ('Hey, how’s your week going?') and Message 5 ('Any plans this weekend?') are broad check-in or plans questions "
+        "that can be answered on autopilot. The replies were short ('Pretty good, you?' / 'Not really. You?'). Those replies still handed the "
+        "turn back with a question, so there was an opening to build on. Worth sharpening: what were you actually curious to learn, "
+        "and what detail, context or point of view would make the exchange feel more personal?",
+        "Message 3 ('Good. Just busy with work.') and Message 7 ('Nah, probably just chill.') close the loop with a status, "
+        "acknowledgement or plan but little texture, opinion or forward thread. The replies were short ('Same lol' / 'Nice haha'). "
+        "Worth opening up: what part of your experience felt worth sharing, and what were you curious about on their side?",
+    ]
+    for hint in response.overall.improvements:
+        lowered = hint.lower()
+        assert "try asking" not in lowered and "you could say" not in lowered and "you should" not in lowered
+        assert "worth " in lowered and hint.endswith("?")
+
+
+def test_heuristic_improvements_do_not_flatten_a_specific_question_into_small_talk() -> None:
+    """A check-in followed by a specific question gets feedback about intent and context, not the broad-opener lens."""
+    request = AnalyzeRequest(
+        conversation_id="conv-specific",
+        messages=[
+            Message(position=0, sender="self", body="How was your week? What made you pick that hiking trail?"),
+            Message(position=1, sender="match", body="ok"),
+        ],
+    )
+    response = asyncio.run(HeuristicScorer(segment_size=2).analyze(request))
+
+    assert len(response.overall.improvements) == 1
+    improvement = response.overall.improvements[0]
+    assert improvement.startswith("Message 1 ('How was your week? What made you pick t…') asks a specific question")
+    assert "broad check-in" not in improvement
+    assert "what were you hoping to learn about them" in improvement
 
 
 REJECTION_DIAGNOSIS = ("because", "reject", "lost interest", "turned them off", "put them off", "made it hard", "the reason they", "why they")
@@ -298,16 +351,16 @@ def test_heuristic_never_diagnoses_why_the_match_pulled_back() -> None:
     response = asyncio.run(HeuristicScorer(segment_size=2).analyze(request))
 
     assert response.overall.summary.startswith("Your messages are not getting traction")
-    assert len(response.overall.improvements) == 3
+    assert len(response.overall.improvements) == 2
     for text in [response.overall.summary, *response.overall.improvements, *(s.comment for s in response.segments)]:
         lowered = text.lower()
         assert not any(phrase in lowered for phrase in REJECTION_DIAGNOSIS), text
     for hint in response.overall.improvements:
-        assert hint.endswith("is it worth thinking about?")
+        assert "worth " in hint.lower() and hint.endswith("?")
 
 
-def test_heuristic_keeps_up_to_five_strengths_and_eight_improvements() -> None:
-    """Long conversations surface up to MAX_STRENGTHS strengths and MAX_IMPROVEMENTS improvements, in order."""
+def test_heuristic_keeps_up_to_five_strengths_and_groups_repeated_improvements() -> None:
+    """Long conversations cap strengths, while repeated flat messages collapse into one cited pattern instead of repetitive bullets."""
     from app.scoring.heuristic import MAX_IMPROVEMENTS, MAX_STRENGTHS
 
     assert (MAX_STRENGTHS, MAX_IMPROVEMENTS) == (5, 8)
@@ -322,8 +375,14 @@ def test_heuristic_keeps_up_to_five_strengths_and_eight_improvements() -> None:
     response = asyncio.run(HeuristicScorer(segment_size=4).analyze(AnalyzeRequest(conversation_id="long", messages=messages)))
 
     assert len(response.overall.strengths) == MAX_STRENGTHS
-    assert len(response.overall.improvements) == MAX_IMPROVEMENTS
-    assert [h.split(" (")[0] for h in response.overall.improvements] == [f"Message {15 + 2 * i}" for i in range(MAX_IMPROVEMENTS)]
+    assert len(response.overall.improvements) == 1
+    improvement = response.overall.improvements[0]
+    assert improvement.startswith(
+        "Message 15 ('Flat question 0?'), Message 17 ('Flat question 1?'), Message 19 ('Flat question 2?'), "
+        "Message 21 ('Flat question 3?'), Message 23 ('Flat question 4?') and 5 more"
+    )
+    assert "Worth clarifying:" in improvement
+    assert "That's the pattern, not the reason" not in improvement
 
 
 def test_heuristic_populates_reflection_questions_and_patterns() -> None:
@@ -1064,7 +1123,7 @@ def test_llm_goal_score_failure_falls_back_to_heuristic_goal_scores(monkeypatch,
     monkeypatch.setattr(scorer, "_complete", complete)
     request = AnalyzeRequest(conversation_id="f2", messages=messages, focus_areas=["feedback", "support"])
     response = asyncio.run(scorer.analyze(request))
-    assert response.model_version.endswith("+fallback:heuristic-v6")
+    assert response.model_version.endswith("+fallback:heuristic-v7")
     assert [g.goal for g in response.overall.goal_scores] == ["feedback"]
 
 

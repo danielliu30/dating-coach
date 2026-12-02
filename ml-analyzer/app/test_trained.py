@@ -123,7 +123,10 @@ def test_fake_checkpoint_inference_is_clamped_and_loaded_once(tmp_path, monkeypa
     assert result.overall.engagement_score == 0.5
     assert result.overall.summary.startswith("Your messages are not getting traction")
     assert result.overall.strengths == []
-    assert len(result.overall.improvements) == 3
+    assert len(result.overall.improvements) == 1
+    assert result.overall.improvements[0].startswith(
+        "Message 1 ('Message 0'), Message 3 ('Message 2') and Message 5 ('Message 4') close the loop"
+    )
     asyncio.run(scorer.analyze(_request()))
     assert load_counts == {"tokenizer": 1, "model": 1}
 
