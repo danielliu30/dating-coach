@@ -68,6 +68,8 @@ test('account score updates from real worker evidence and stays private through 
     await completed(page);
     await submit(page, 'Considerate plan', strong);
     await completed(page);
+    // Goal scores sit behind the collapsed "More takeaways" section.
+    await button(page, 'More takeaways').click();
     await expect(page.getByText('Your goals', { exact: true })).toBeVisible();
     await expect(page.getByText('Reading feedback', { exact: true }).filter({ visible: true })).toBeVisible();
     await openTab(page, 'Account');

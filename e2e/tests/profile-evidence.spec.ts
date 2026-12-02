@@ -46,7 +46,7 @@ test('analysis click-through persists cited evidence on the owner-only result', 
   for (const example of cases) {
     await test.step(example.title, async () => {
       await page.goto('/analyse');
-      await expect(page.getByText('Analyse a conversation')).toBeVisible();
+      await expect(page.getByText('What do you want feedback on?')).toBeVisible();
       await field(page, 'Title').fill(example.title);
       await field(page, 'Transcript — one message per line, prefixed "me:" or "them:"').fill(example.transcript.join('\n'));
       const [submission] = await Promise.all([
@@ -78,7 +78,7 @@ test('analysis click-through persists cited evidence on the owner-only result', 
   }
 
   await page.goto('/analyse');
-  await button(page, 'Open').click();
+  await button(page, 'Past analyses').click();
   await page.getByText(cases[0].title, { exact: true }).click();
   await expect(page.getByText('Overall engagement')).toBeVisible();
 
@@ -86,7 +86,7 @@ test('analysis click-through persists cited evidence on the owner-only result', 
   try {
     const second = await signUpAndVerify(stranger, makeAccount('profile-stranger', 'user'));
     await openTab(second.page, 'Analyse');
-    await button(second.page, 'Open').click();
+    await button(second.page, 'Past analyses').click();
     await expect(second.page.getByText(cases[0].title, { exact: true })).toHaveCount(0);
     for (const path of resultPaths) {
       expect((await api('GET', path, { token: second.token })).status).toBe(403);

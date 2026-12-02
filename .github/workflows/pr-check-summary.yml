@@ -1,0 +1,27 @@
+name: pr-check-summary
+
+# Posts one rolling "CI summary" comment on a PR once every check on its head
+# SHA has completed, so reviewers (and automation) get a callback instead of
+# polling `gh pr checks`. Dev-only repo tooling; nothing ships to the app.
+on:
+  check_run:
+    types: [completed]
+
+permissions:
+  contents: read
+  checks: read
+  pull-requests: read
+  issues: write
+
+jobs:
+  summarize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Summarize PR checks once all complete
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.event.check_run.head_sha }}
+          PR_JSON: ${{ toJSON(github.event.check_run.pull_requests) }}
+        run: bash scripts/pr-check-summary.sh
