@@ -1071,6 +1071,17 @@ def test_llm_prompt_is_composed_from_the_brain() -> None:
     assert scorer._parse(json.dumps(good), [(0, 1)]).model_version.endswith(f"+{BRAIN_VERSION}+{AGENCY_VERSION}")
 
 
+def test_llm_prompt_requires_directional_improvements() -> None:
+    """The LLM contract rejects the old generic reflection prompt and requires a concrete, open direction."""
+    from app.scoring.llm import SYSTEM_PROMPT
+
+    assert "Group repeated flat messages into one pattern" in SYSTEM_PROMPT
+    assert "name the concrete shape that may have made it hard to answer" in SYSTEM_PROMPT
+    assert "specificity, disclosure, intention or investment" in SYSTEM_PROMPT
+    assert 'generic "is it worth thinking about?" by itself' in SYSTEM_PROMPT
+    assert "the question must say what is worth examining" in SYSTEM_PROMPT
+
+
 def _focus_scorer():
     from app.scoring.llm import LLMScorer
 
