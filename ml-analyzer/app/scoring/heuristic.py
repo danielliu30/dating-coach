@@ -916,10 +916,14 @@ GENERIC_FLAT_LENS = ImprovementLens(
 )
 
 # Broad prompts not already covered by SMALL_TALK: weekend/logistics questions
-# and ordinary "what did you do?" / "did you get out?" check-ins. Apostrophes are folded before matching.
+# and ordinary "what did you do?" / "did you get out?" check-ins. The did-you forms are
+# bounded at the end of the question so a topical suffix ("did you enjoy the ceramics class?")
+# is judged as specific instead of stock small talk. Apostrophes are folded before matching.
 BROAD_QUESTION_PROMPT = re.compile(
-    r"\b(any plans|plans (for|this|tonight|tomorrow)|what do you have planned|"
-    r"what did you (end up )?(do|doing|get up to)|did you (get out|do anything|do much|have a good|enjoy))\b",
+    r"(?:\b(any plans|plans (for|this|tonight|tomorrow)|what do you have planned)\b|"
+    r"\bwhat did you (end up )?(do|doing|get up to)( today| tonight| this week| this weekend| last night| yesterday)?[?!\s]*$|"
+    r"\bdid you (get out( at all| much)?|do anything( fun)?|do much|have a good (day|week|weekend|one|time)|"
+    r"enjoy (yourself|your (day|week|weekend)|it)?)( today| tonight| this week| this weekend| last night| yesterday)?[?!\s]*$)",
     re.IGNORECASE,
 )
 FOLLOW_UP_PROMPT = re.compile(
@@ -939,14 +943,43 @@ def _folded_body(message: Message) -> str:
     return _folded_text(message.body)
 
 
+def _is_broad_question(question: str) -> bool:
+    """Whether one extracted question is stock small talk, judging any post-lead-in question on its own merits."""
+    folded = question.strip()
+    without_lead_in = LEAD_IN.sub(" ", folded).strip()
+    if without_lead_in != folded:
+        if not WORD.search(without_lead_in):
+            return True
+        folded = without_lead_in
+    return bool(SMALL_TALK.search(folded) or BROAD_QUESTION_PROMPT.search(folded))
+
+
+def _is_bare_follow_up(body: str) -> bool:
+    """Whether a stock reminder is the whole message, rather than a frame around new information."""
+    match = FOLLOW_UP_PROMPT.search(body)
+    if match is None:
+        return False
+    lead = body[: match.start()].strip(" ,!.\t").lower()
+    if lead and lead not in {"hey", "hi", "hello", "so", "hey there", "hi there", "hello there"}:
+        return False
+    closing = re.search(r"[.!?]+", body[match.end() :])
+    end = match.end() + closing.end() if closing else len(body)
+    reminder = body[match.start() : end].strip().lower().strip(".!?")
+    if reminder.startswith("did you see") and not re.fullmatch(
+        r"did you see( this| that| it| my (last )?(message|text))?", reminder
+    ):
+        return False
+    return not body[end:].strip()
+
+
 def _improvement_lens(review: SelfMessageReview) -> ImprovementLens:
     """Classify the shape of one flat customer message; the match's reply is evidence, never the subject."""
     body = _folded_body(review.message)
     questions = [_folded_text(question) for question in _questions(review.message)]
-    if FOLLOW_UP_PROMPT.search(body):
+    if _is_bare_follow_up(body):
         return FOLLOW_UP_LENS
     if questions:
-        if all(SMALL_TALK.search(question) or BROAD_QUESTION_PROMPT.search(question) for question in questions):
+        if all(_is_broad_question(question) for question in questions):
             return BROAD_PROMPT_LENS
         return SPECIFIC_QUESTION_LENS
     if _depth(review.message) == "small_talk":
@@ -983,22 +1016,25 @@ def _improvement_outcome_note(group: Sequence[SelfMessageReview]) -> str:
     short = [r for r in group if r.outcome == "short_reply" and r.reply is not None]
     unanswered = len(group) - len(short)
     if short and unanswered:
-        return (
+        note = (
             "The visible outcomes were short replies or no recorded reply "
             f"({len(short)} short, {unanswered} with no recorded reply)."
         )
-    if not short:
+    elif not short:
         return "No reply is recorded after it." if len(group) == 1 else "No reply is recorded after any of them."
+    else:
+        note = (
+            f"The reply was short ({_reply_excerpts(short)})."
+            if len(group) == 1
+            else f"The replies were short ({_reply_excerpts(short)})."
+        )
 
-    note = (
-        f"The reply was short ({_reply_excerpts(short)})."
-        if len(group) == 1
-        else f"The replies were short ({_reply_excerpts(short)})."
-    )
-    asks_back = [r for r in short if r.reply is not None and ASKS_BACK.search(r.reply.body)]
+    asks_back = [r for r in short if r.reply is not None and QUESTION_MARK.search(r.reply.body)]
     if asks_back:
         if len(group) == 1:
             note += " That reply still handed the turn back with a question, so there was an opening to build on."
+        elif len(asks_back) == 1:
+            note += " One short reply still handed the turn back with a question, so there was an opening to build on."
         elif len(asks_back) == len(short):
             note += " Those replies still handed the turn back with a question, so there was an opening to build on."
         else:
