@@ -38,8 +38,12 @@ func (h *Handler) SetImages(analyzer ImageAnalyzer) {
 }
 
 // postImages handles POST /images: synchronous profile-photo feedback from the
-// analyzer. Nothing is stored - the response is returned to the caller as-is.
+// analyzer, stored so the run can be listed and reopened later.
 func (h *Handler) postImages(w http.ResponseWriter, r *http.Request) {
+	principal, ok := principalOf(w, r)
+	if !ok {
+		return
+	}
 	var in MLImageAnalyzeRequest
 	if err := httpx.Decode(r, &in); err != nil {
 		httpx.DecodeError(w, err)
@@ -54,14 +58,68 @@ func (h *Handler) postImages(w http.ResponseWriter, r *http.Request) {
 		respondErr(w, err, "could not analyze images")
 		return
 	}
-	httpx.JSON(w, http.StatusOK, out)
+	saved, err := h.svc.SaveImageAnalysis(r.Context(), principal.UserID, in, out)
+	if err != nil {
+		respondErr(w, err, "could not save image analysis")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, saved)
+}
+
+// listImages handles GET /images: the caller's stored photo analyses, newest
+// first, without the image payloads.
+func (h *Handler) listImages(w http.ResponseWriter, r *http.Request) {
+	principal, ok := principalOf(w, r)
+	if !ok {
+		return
+	}
+	limit := httpx.QueryInt(r, "limit", defaultListLimit, 100)
+	offset := httpx.QueryInt(r, "offset", 1, 100_000) - 1
+
+	analyses, err := h.svc.ListImageAnalyses(r.Context(), principal.UserID, limit, offset)
+	if err != nil {
+		respondErr(w, err, "could not list image analyses")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"analyses": analyses})
+}
+
+// getImage handles GET /images/{imageAnalysisID}: one stored photo analysis
+// including the uploaded image refs.
+func (h *Handler) getImage(w http.ResponseWriter, r *http.Request) {
+	principal, ok := principalOf(w, r)
+	if !ok {
+		return
+	}
+	imageAnalysisID, ok := pathUUID(w, r, "imageAnalysisID")
+	if !ok {
+		return
+	}
+	analysis, err := h.svc.GetImageAnalysis(r.Context(), imageAnalysisID, principal.UserID)
+	if err != nil {
+		respondErr(w, err, "could not load image analysis")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, analysis)
 }
 
 func validateImagesInput(in MLImageAnalyzeRequest) error {
-	if len(in.Images) == 0 || len(in.Images) > maxAnalysisImages {
+	if err := validateImageRefs(in.Images); err != nil {
+		return err
+	}
+	if utf8.RuneCountInString(in.Preferences) > maxImagePreferencesChars {
 		return ErrInvalidInput
 	}
-	for _, img := range in.Images {
+	return nil
+}
+
+// validateImageRefs enforces the image-set bounds both image routes share:
+// 1-10 entries, url XOR base64, https-only URLs, whitelisted media types.
+func validateImageRefs(images []MLImageRef) error {
+	if len(images) == 0 || len(images) > maxAnalysisImages {
+		return ErrInvalidInput
+	}
+	for _, img := range images {
 		hasURL := img.URL != ""
 		hasBase64 := img.Base64 != ""
 		if hasURL == hasBase64 {
@@ -76,9 +134,6 @@ func validateImagesInput(in MLImageAnalyzeRequest) error {
 		if img.MediaType != "" && !imageMediaTypes[img.MediaType] {
 			return ErrInvalidInput
 		}
-	}
-	if utf8.RuneCountInString(in.Preferences) > maxImagePreferencesChars {
-		return ErrInvalidInput
 	}
 	return nil
 }

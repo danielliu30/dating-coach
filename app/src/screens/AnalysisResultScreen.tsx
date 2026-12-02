@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { api } from '../api/client';
-import type { AnalysisResult, Outcome } from '../api/types';
+import type { AnalysisResult, Outcome, TranscriptMessage } from '../api/types';
 import { Divider, EmptyState, IconDisc, SectionHeader, Skeleton, SkeletonCard, StatusPill } from '../components/kit';
 import { Badge, Button, Loading, Screen, ScoreBar, type IconName } from '../components/ui';
 import { PROFILE_SCORE_UI_ENABLED } from '../config';
@@ -46,6 +46,13 @@ export default function AnalysisResultScreen({
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [labelStatus, setLabelStatus] = useState<string | null>(null);
   const [labelFailed, setLabelFailed] = useState(false);
+  // The secondary takeaway lists (patterns, reflection, goals) stay collapsed
+  // so the verdict reads first; the transcript loads lazily on first expand.
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [transcriptOpen, setTranscriptOpen] = useState(false);
+  const [transcript, setTranscript] = useState<TranscriptMessage[] | null>(null);
+  const [transcriptError, setTranscriptError] = useState<string | null>(null);
+  const [transcriptLoading, setTranscriptLoading] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const failures = useRef(0);
 
@@ -94,6 +101,21 @@ export default function AnalysisResultScreen({
       setRetryFailed(true);
     } finally {
       setRetrying(false);
+    }
+  };
+
+  const toggleTranscript = async () => {
+    const next = !transcriptOpen;
+    setTranscriptOpen(next);
+    if (!next || transcript !== null || transcriptLoading) return;
+    setTranscriptLoading(true);
+    setTranscriptError(null);
+    try {
+      setTranscript(await api.conversationMessages(conversationID));
+    } catch (err) {
+      setTranscriptError(err instanceof Error ? err.message : 'could not load the transcript');
+    } finally {
+      setTranscriptLoading(false);
     }
   };
 
@@ -222,54 +244,79 @@ export default function AnalysisResultScreen({
             ))}
           </View>
         ) : null}
-        {overall?.patterns?.length ? (
-          <View style={[styles.list, { backgroundColor: colors.skyTint }]}>
-            <View style={shared.row}>
-              <Ionicons name="repeat-outline" size={16} color={colors.sageDeep} />
-              <Text style={[type.eyebrow, { color: colors.sageDeep }]}>A pattern we noticed</Text>
-            </View>
-            {overall.patterns.map((item) => (
-              <View key={item} style={styles.bullet}>
-                <Ionicons name="ellipse-outline" size={16} color={colors.sageDeep} />
-                <Text style={[type.body, { flex: 1 }]}>{item}</Text>
-              </View>
-            ))}
-            <Text style={type.caption}>Just an observation, not a verdict. Is it worth thinking about?</Text>
-          </View>
-        ) : null}
-        {overall?.reflection_questions?.length ? (
-          <View style={[styles.list, { backgroundColor: colors.primaryTint }]}>
-            <View style={shared.row}>
-              <Ionicons name="help-circle-outline" size={16} color={colors.primary} />
-              <Text style={[type.eyebrow, { color: colors.primary }]}>Worth asking yourself</Text>
-            </View>
-            {overall.reflection_questions.map((item) => (
-              <View key={item} style={styles.bullet}>
-                <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.primary} />
-                <Text style={[type.body, { flex: 1 }]}>{item}</Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
-        {overall?.goal_scores?.length ? (
-          <View style={[styles.list, { backgroundColor: colors.surfaceAlt }]}>
-            <View style={shared.row}>
-              <Ionicons name="trending-up-outline" size={16} color={colors.sageDeep} />
-              <Text style={[type.eyebrow, { color: colors.sageDeep }]}>Your goals</Text>
-            </View>
-            {overall.goal_scores.map((item) => (
-              <View key={item.goal} style={styles.goal}>
-                <View style={[shared.row, { justifyContent: 'space-between' }]}>
-                  <Text style={styles.goalTitle}>{COACHING_GOAL_LABELS[item.goal]?.title ?? item.goal}</Text>
-                  <Text style={[styles.goalValue, { color: scoreColor(item.score) }]}>
-                    {`${Math.round(item.score * 100)}%`}
-                  </Text>
-                </View>
-                <ScoreBar score={item.score} />
-                <Text style={type.body}>{item.comment}</Text>
-              </View>
-            ))}
-          </View>
+        {overall?.patterns?.length || overall?.reflection_questions?.length || overall?.goal_scores?.length ? (
+          <>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="More takeaways"
+              accessibilityState={{ expanded: moreOpen }}
+              // RN Web drops accessibilityState; mirror it for screen readers.
+              aria-expanded={moreOpen}
+              onPress={() => setMoreOpen((open) => !open)}
+              style={({ pressed }) => [styles.moreToggle, pressed && { opacity: 0.7 }]}
+            >
+              <Ionicons
+                name={moreOpen ? 'chevron-down' : 'chevron-forward'}
+                size={15}
+                color={colors.muted}
+              />
+              <Text style={styles.moreText}>More takeaways</Text>
+              <Text style={styles.moreHint}>patterns, questions & goals</Text>
+            </Pressable>
+            {moreOpen ? (
+              <>
+                {overall?.patterns?.length ? (
+                  <View style={[styles.list, { backgroundColor: colors.skyTint }]}>
+                    <View style={shared.row}>
+                      <Ionicons name="repeat-outline" size={16} color={colors.sageDeep} />
+                      <Text style={[type.eyebrow, { color: colors.sageDeep }]}>A pattern we noticed</Text>
+                    </View>
+                    {overall.patterns.map((item) => (
+                      <View key={item} style={styles.bullet}>
+                        <Ionicons name="ellipse-outline" size={16} color={colors.sageDeep} />
+                        <Text style={[type.body, { flex: 1 }]}>{item}</Text>
+                      </View>
+                    ))}
+                    <Text style={type.caption}>Just an observation, not a verdict. Is it worth thinking about?</Text>
+                  </View>
+                ) : null}
+                {overall?.reflection_questions?.length ? (
+                  <View style={[styles.list, { backgroundColor: colors.primaryTint }]}>
+                    <View style={shared.row}>
+                      <Ionicons name="help-circle-outline" size={16} color={colors.primary} />
+                      <Text style={[type.eyebrow, { color: colors.primary }]}>Worth asking yourself</Text>
+                    </View>
+                    {overall.reflection_questions.map((item) => (
+                      <View key={item} style={styles.bullet}>
+                        <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.primary} />
+                        <Text style={[type.body, { flex: 1 }]}>{item}</Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+                {overall?.goal_scores?.length ? (
+                  <View style={[styles.list, { backgroundColor: colors.surfaceAlt }]}>
+                    <View style={shared.row}>
+                      <Ionicons name="trending-up-outline" size={16} color={colors.sageDeep} />
+                      <Text style={[type.eyebrow, { color: colors.sageDeep }]}>Your goals</Text>
+                    </View>
+                    {overall.goal_scores.map((item) => (
+                      <View key={item.goal} style={styles.goal}>
+                        <View style={[shared.row, { justifyContent: 'space-between' }]}>
+                          <Text style={styles.goalTitle}>{COACHING_GOAL_LABELS[item.goal]?.title ?? item.goal}</Text>
+                          <Text style={[styles.goalValue, { color: scoreColor(item.score) }]}>
+                            {`${Math.round(item.score * 100)}%`}
+                          </Text>
+                        </View>
+                        <ScoreBar score={item.score} />
+                        <Text style={type.body}>{item.comment}</Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+              </>
+            ) : null}
+          </>
         ) : null}
         <Divider />
         <View style={shared.row}>
@@ -282,6 +329,51 @@ export default function AnalysisResultScreen({
             variant="secondary"
             onPress={() => navigation.getParent<NavigationProp<RootTabParams>>()?.navigate('Account')}
           />
+        ) : null}
+      </View>
+
+      <View style={shared.card}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Original transcript"
+          accessibilityState={{ expanded: transcriptOpen }}
+          // RN Web drops accessibilityState; mirror it for screen readers.
+          aria-expanded={transcriptOpen}
+          onPress={() => void toggleTranscript()}
+          style={({ pressed }) => [styles.moreToggle, pressed && { opacity: 0.7 }]}
+        >
+          <Ionicons
+            name={transcriptOpen ? 'chevron-down' : 'chatbox-ellipses-outline'}
+            size={15}
+            color={colors.muted}
+          />
+          <Text style={styles.moreText}>Original transcript</Text>
+          <Text style={styles.moreHint}>
+            {transcriptLoading
+              ? 'loading…'
+              : transcript
+                ? `${transcript.length} message${transcript.length === 1 ? '' : 's'}`
+                : 'what was scored'}
+          </Text>
+        </Pressable>
+        {transcriptOpen ? (
+          transcriptError ? (
+            <Text style={shared.error}>{transcriptError}</Text>
+          ) : transcriptLoading || transcript === null ? (
+            <Loading label="Loading the transcript…" />
+          ) : (
+            <View style={styles.transcript}>
+              {transcript.map((message) => (
+                <View
+                  key={message.position}
+                  style={[styles.bubble, message.sender === 'self' ? styles.bubbleSelf : styles.bubbleMatch]}
+                >
+                  <Text style={type.caption}>{message.sender === 'self' ? 'You' : 'Them'}</Text>
+                  <Text style={type.body}>{message.body}</Text>
+                </View>
+              ))}
+            </View>
+          )
         ) : null}
       </View>
 
@@ -393,4 +485,11 @@ const styles = StyleSheet.create({
   },
   outcomeActive: { borderColor: colors.primary, backgroundColor: colors.primaryTint },
   outcomeLabel: { fontFamily: fonts.sansSemi, fontSize: 14, color: colors.text },
+  moreToggle: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
+  moreText: { fontFamily: fonts.sansSemi, fontSize: 14, color: colors.text },
+  moreHint: { fontFamily: fonts.sans, fontSize: 12, color: colors.muted, marginLeft: 'auto' },
+  transcript: { gap: 8, paddingTop: 8 },
+  bubble: { maxWidth: '85%', borderRadius: radii.md, paddingHorizontal: 12, paddingVertical: 8, gap: 2 },
+  bubbleSelf: { alignSelf: 'flex-end', backgroundColor: colors.sageTint },
+  bubbleMatch: { alignSelf: 'flex-start', backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border },
 });

@@ -1,5 +1,6 @@
 import { API_BASE_URL, API_PREFIX } from '../config';
 import type {
+  AnalysisImageInput,
   AnalysisResult,
   AuthSession,
   AvailabilityWindow,
@@ -8,17 +9,22 @@ import type {
   Coach,
   CoachReview,
   CoachingConfig,
+  ChatTranscribeResult,
   CoachingSession,
   Conversation,
   DatingPhase,
   DatingProfileInput,
+  ImageAnalysisDetail,
+  ImageAnalysisSummary,
   Outcome,
+  ProbeResult,
   Profile,
   ProfileScore,
   ReviewSummary,
   Role,
   Slot,
   SubmitMessage,
+  TranscriptMessage,
 } from './types';
 
 /**
@@ -500,8 +506,50 @@ export class ApiClient {
     return this.request<AnalysisResult>('GET', `/analysis/results/${analysisID}`);
   }
 
+  /** The stored transcript an analysis scored, in order. */
+  async conversationMessages(conversationID: string): Promise<TranscriptMessage[]> {
+    const { messages } = await this.request<{ messages: TranscriptMessage[] | null }>(
+      'GET',
+      `/analysis/conversations/${conversationID}/messages`,
+    );
+    return messages ?? [];
+  }
+
   profileScore(signal: AbortSignal) {
     return this.request<ProfileScore>('GET', '/analysis/profile-score', undefined, false, undefined, signal);
+  }
+
+  /** Synchronous photo feedback; the run is stored and returned as a detail. */
+  analyzeImages(input: { images: AnalysisImageInput[]; preferences?: string }) {
+    return this.request<ImageAnalysisDetail>('POST', '/analysis/images', input);
+  }
+
+  /** The caller's stored photo analyses, newest first, without image payloads. */
+  async imageAnalyses(): Promise<ImageAnalysisSummary[]> {
+    const { analyses } = await this.request<{ analyses: ImageAnalysisSummary[] | null }>(
+      'GET',
+      '/analysis/images',
+    );
+    return analyses ?? [];
+  }
+
+  imageAnalysis(imageAnalysisID: string) {
+    return this.request<ImageAnalysisDetail>('GET', `/analysis/images/${imageAnalysisID}`);
+  }
+
+  /** Reads chat screenshots back into transcript messages; nothing is stored. */
+  transcribeChat(input: { images: AnalysisImageInput[]; platform?: string }) {
+    return this.request<ChatTranscribeResult>('POST', '/analysis/transcribe', input);
+  }
+
+  /** Pre-send coaching probes for an unsent draft; open questions only, nothing stored. */
+  coachProbe(input: {
+    draft: string;
+    thread?: SubmitMessage[];
+    match_name?: string;
+    goal?: string;
+  }) {
+    return this.request<ProbeResult>('POST', '/analysis/probe', input);
   }
 
   latestResult(conversationID: string) {

@@ -19,8 +19,10 @@ export type ChatsStackParams = {
 
 export type AnalysisStackParams = {
   Submit: undefined;
+  Photos: undefined;
   History: undefined;
   Result: { analysisID: string; conversationID: string };
+  PhotoResult: { imageAnalysisID: string };
 };
 
 export type CoachStackParams = {

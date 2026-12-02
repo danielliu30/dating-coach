@@ -215,6 +215,14 @@ export interface Conversation {
   created_at: string;
 }
 
+/** One stored line of a submitted transcript, in order (GET …/messages). */
+export interface TranscriptMessage {
+  position: number;
+  sender: 'self' | 'match';
+  body: string;
+  sent_at: string;
+}
+
 export type SegmentLabel = 'engaging' | 'neutral' | 'flat';
 
 export interface AnalysisSegment {
@@ -272,10 +280,83 @@ export interface ProfileScore {
   evidence: ProfileScoreSource[];
 }
 
+/** One image for POST /analysis/images: an https URL or inline base64, exactly one set. */
+export interface AnalysisImageInput {
+  url?: string;
+  base64?: string;
+  media_type?: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
+}
+
+export interface ImageAssessment {
+  index: number;
+  /** 0-1: sharp, well lit, well exposed. */
+  clarity_score: number;
+  is_clear: boolean;
+  /** 0-1: the customer is unmistakably the main subject. */
+  subject_focus_score: number;
+  is_customer_focal_point: boolean;
+  feedback: string;
+}
+
+/** Response of POST /analysis/images: per-photo verdicts plus a set-level summary. */
+export interface ImageAnalysisResult {
+  model_version: string;
+  images: ImageAssessment[];
+  overall: {
+    summary: string;
+    strengths: string[];
+    improvements: string[];
+  };
+}
+
 export interface SubmitMessage {
   sender: 'self' | 'match';
   body: string;
   sent_at?: string;
+}
+
+/** Response of POST /analysis/images and GET /analysis/images/{id}: the stored run. */
+export interface ImageAnalysisDetail {
+  id: string;
+  created_at: string;
+  preferences: string;
+  model_version: string;
+  /** The uploaded image refs, so the originals can be shown again. */
+  images: AnalysisImageInput[];
+  result: ImageAnalysisResult;
+}
+
+/** List row of GET /analysis/images: enough to recognise a run, no payloads. */
+export interface ImageAnalysisSummary {
+  id: string;
+  created_at: string;
+  preferences: string;
+  image_count: number;
+  summary: string;
+  model_version: string;
+}
+
+/** Response of POST /analysis/transcribe: chat bubbles read off screenshots. */
+export interface ChatTranscribeResult {
+  model_version: string;
+  messages: SubmitMessage[];
+  note?: string | null;
+  warning?: string | null;
+}
+
+export type ProbeKind = 'pattern-probe' | 'want-check' | 'before-you-send' | 'feeling-surface';
+
+/** One open coaching question from POST /analysis/probe; never a suggested reply. */
+export interface CoachingProbe {
+  kind: ProbeKind;
+  text: string;
+  anchor_positions?: number[];
+}
+
+/** Response of POST /analysis/probe: probes to sit with before a draft is sent. */
+export interface ProbeResult {
+  model_version: string;
+  probes: CoachingProbe[];
 }
 
 export type Outcome = 'ghosted' | 'kept_talking' | 'number_exchanged' | 'date_set';

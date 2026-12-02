@@ -21,6 +21,6 @@ test('opening saved score evidence first keeps the analysis submission screen re
   await expect(page.getByText('Overall engagement', { exact: true })).toBeVisible();
   await openTab(page, 'Analyse');
   await expect(field(page, 'Title')).toBeVisible();
-  await button(page, 'Open').click();
+  await button(page, 'Past analyses').click();
   await expect(page).toHaveURL(/\/analyse\/history$/);
 });

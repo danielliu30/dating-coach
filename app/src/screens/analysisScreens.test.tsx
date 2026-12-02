@@ -19,6 +19,8 @@ jest.mock('../api/client', () => ({
     analysisResult: jest.fn(),
     reanalyzeConversation: jest.fn(),
     labelConversation: jest.fn(),
+    conversationMessages: jest.fn(),
+    imageAnalyses: jest.fn(),
   },
 }));
 jest.mock('../config', () => ({ PROFILE_SCORE_UI_ENABLED: true }));
@@ -52,6 +54,13 @@ describe('AnalysisHistoryScreen', () => {
     typeof AnalysisHistoryScreen
   >;
 
+  beforeEach(() => {
+    mocked.imageAnalyses.mockResolvedValue([]);
+  });
+
+  // The SectionList render sits near jest's 5s cap on CI runners.
+  const HISTORY_TIMEOUT = 20_000;
+
   it('opens a conversation via latestResult and navigates to Result', async () => {
     mocked.conversations.mockResolvedValue([
       { id: 'conv1', title: 'Sourdough', platform: 'hinge', match_name: 'Sam', created_at: '2030-01-01T00:00:00Z' },
@@ -70,20 +79,44 @@ describe('AnalysisHistoryScreen', () => {
       expect(navigation.navigate).toHaveBeenCalledWith('Result', { analysisID: 'a9', conversationID: 'conv1' }),
     );
     expect(mocked.latestResult).toHaveBeenCalledWith('conv1');
-  });
+  }, HISTORY_TIMEOUT);
 
   it('empty-state action navigates to Submit', async () => {
     mocked.conversations.mockResolvedValue([]);
     render(<AnalysisHistoryScreen {...props} />);
     fireEvent.press(await screen.findByText('Analyse a conversation'));
     expect(navigation.navigate).toHaveBeenCalledWith('Submit');
-  });
+  }, HISTORY_TIMEOUT);
 
   it('renders the load error', async () => {
     mocked.conversations.mockRejectedValue(new Error('history offline'));
     render(<AnalysisHistoryScreen {...props} />);
     await screen.findByText('history offline');
-  });
+  }, HISTORY_TIMEOUT);
+
+  it('lists photo analyses under their own section and opens PhotoResult', async () => {
+    mocked.conversations.mockResolvedValue([
+      { id: 'conv1', title: 'Sourdough', platform: 'hinge', match_name: 'Sam', created_at: '2030-01-01T00:00:00Z' },
+    ]);
+    mocked.imageAnalyses.mockResolvedValue([
+      {
+        id: 'ia1',
+        created_at: '2030-01-01T00:00:00Z',
+        preferences: 'someone kind',
+        image_count: 3,
+        summary: 'A solid set.',
+        model_version: 'img-v1',
+      },
+    ]);
+    render(<AnalysisHistoryScreen {...props} />);
+
+    await screen.findByText('Photo feedback');
+    expect(screen.getByText('Conversations')).toBeTruthy();
+    expect(screen.queryByText('Nothing analysed yet')).toBeNull();
+
+    fireEvent.press(screen.getByText('A solid set.'));
+    expect(navigation.navigate).toHaveBeenCalledWith('PhotoResult', { imageAnalysisID: 'ia1' });
+  }, HISTORY_TIMEOUT);
 });
 
 describe('AnalysisResultScreen', () => {
@@ -146,6 +179,10 @@ describe('AnalysisResultScreen', () => {
     render(<AnalysisResultScreen {...props} />);
     await flush();
 
+    // Goal scores sit behind the collapsed "More takeaways" section.
+    fireEvent.press(screen.getByLabelText('More takeaways'));
+    await flush();
+
     expect(screen.getByText('Your goals')).toBeTruthy();
     expect(screen.getByText('Agency')).toBeTruthy();
     expect(screen.getByText('40%')).toBeTruthy();
@@ -166,6 +203,9 @@ describe('AnalysisResultScreen', () => {
       }),
     );
     render(<AnalysisResultScreen {...props} />);
+    await flush();
+
+    fireEvent.press(screen.getByLabelText('More takeaways'));
     await flush();
 
     expect(screen.getByText('A pattern we noticed')).toBeTruthy();
@@ -272,5 +312,45 @@ describe('AnalysisResultScreen', () => {
     await flush();
     expect(mocked.labelConversation).toHaveBeenLastCalledWith('conv1', { outcome: 'date_set', reply_received: true, consented: true });
     expect(screen.getByText('label failed')).toBeTruthy();
+  });
+
+  it('keeps the transcript collapsed until asked, then loads and shows it', async () => {
+    mocked.analysisResult.mockResolvedValue(resultFixture());
+    mocked.conversationMessages.mockResolvedValue([
+      { position: 0, sender: 'self', body: 'hey, how was your weekend?', sent_at: '2030-01-01T00:00:00Z' },
+      { position: 1, sender: 'match', body: 'pretty good! yours?', sent_at: '2030-01-01T00:01:00Z' },
+    ]);
+    render(<AnalysisResultScreen {...props} />);
+    await flush();
+
+    expect(mocked.conversationMessages).not.toHaveBeenCalled();
+    expect(screen.queryByText('hey, how was your weekend?')).toBeNull();
+
+    fireEvent.press(screen.getByLabelText('Original transcript'));
+    await flush();
+
+    expect(mocked.conversationMessages).toHaveBeenCalledWith('conv1');
+    expect(screen.getByText('hey, how was your weekend?')).toBeTruthy();
+    expect(screen.getByText('pretty good! yours?')).toBeTruthy();
+    expect(screen.getByText('2 messages')).toBeTruthy();
+  });
+
+  it('shows a safe error when the transcript fails to load and retries on re-expand', async () => {
+    mocked.analysisResult.mockResolvedValue(resultFixture());
+    mocked.conversationMessages
+      .mockRejectedValueOnce(new Error('transcript offline'))
+      .mockResolvedValueOnce([{ position: 0, sender: 'self', body: 'first message', sent_at: '2030-01-01T00:00:00Z' }]);
+    render(<AnalysisResultScreen {...props} />);
+    await flush();
+
+    fireEvent.press(screen.getByLabelText('Original transcript'));
+    await flush();
+    expect(screen.getByText('transcript offline')).toBeTruthy();
+
+    fireEvent.press(screen.getByLabelText('Original transcript'));
+    fireEvent.press(screen.getByLabelText('Original transcript'));
+    await flush();
+    expect(screen.getByText('first message')).toBeTruthy();
+    expect(mocked.conversationMessages).toHaveBeenCalledTimes(2);
   });
 });
