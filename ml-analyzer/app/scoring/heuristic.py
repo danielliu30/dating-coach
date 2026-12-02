@@ -786,7 +786,7 @@ def goal_scores(
 
 
 class HeuristicScorer(Scorer):
-    version = "heuristic-v6"
+    version = "heuristic-v7"
 
     def __init__(self, segment_size: int = 4) -> None:
         self.segment_size = segment_size
@@ -862,26 +862,175 @@ def _strengths(reviews: Sequence[SelfMessageReview]) -> List[str]:
     ]
 
 
-def _improvements(reviews: Sequence[SelfMessageReview]) -> List[str]:
-    """Name the customer's messages that fell flat as patterns to reflect on.
+@dataclass(frozen=True)
+class ImprovementLens:
+    """One recurring shape a flat message can take, with the open question its feedback ends on."""
 
-    Each hint states only the observable outcome (no reply, a short reply) and
-    hands it back as a question, never a diagnosis: the match's reasons are
-    unknowable, so nothing here claims to know them, and nothing suggests what
-    to say instead. At most ``MAX_IMPROVEMENTS`` hints, in conversation order.
+    key: str
+    singular: str
+    plural: str
+    direction: str
+
+
+BROAD_PROMPT_LENS = ImprovementLens(
+    key="broad-prompt",
+    singular="is a broad check-in or plans question that can be answered on autopilot",
+    plural="are broad check-in or plans questions that can be answered on autopilot",
+    direction=(
+        "Worth sharpening: what were you actually curious to learn, and what detail, context or point of view "
+        "would make the exchange feel more personal?"
+    ),
+)
+THIN_ANSWER_LENS = ImprovementLens(
+    key="thin-answer",
+    singular="closes the loop with a status, acknowledgement or plan but little texture, opinion or forward thread",
+    plural="close the loop with a status, acknowledgement or plan but little texture, opinion or forward thread",
+    direction="Worth opening up: what part of your experience felt worth sharing, and what were you curious about on their side?",
+)
+FOLLOW_UP_LENS = ImprovementLens(
+    key="follow-up",
+    singular="keeps the thread going without adding new information or a fresh thread",
+    plural="keep the thread going without adding new information or a fresh thread",
+    direction=(
+        "Worth weighing: what were you hoping a reply would give you, and how much of this thread did you want "
+        "to keep carrying?"
+    ),
+)
+SPECIFIC_QUESTION_LENS = ImprovementLens(
+    key="specific-question",
+    singular="asks a specific question, but may leave your stake in the answer invisible",
+    plural="ask specific questions, but may leave your stake in the answers invisible",
+    direction=(
+        "Worth clarifying: what were you hoping to learn about them, and what of your own interest or point of view "
+        "could sit alongside the question?"
+    ),
+)
+GENERIC_FLAT_LENS = ImprovementLens(
+    key="generic-flat",
+    singular="is narrow or self-contained, which may leave little material for the exchange to build on",
+    plural="are narrow or self-contained, which may leave little material for the exchange to build on",
+    direction=(
+        "Worth clarifying: what did you want the message to reveal or open up, and what detail, emotion or "
+        "curiosity would make that intention clearer in your own words?"
+    ),
+)
+
+# Broad prompts not already covered by SMALL_TALK: weekend/logistics questions
+# and ordinary "what did you do?" / "did you get out?" check-ins. Apostrophes are folded before matching.
+BROAD_QUESTION_PROMPT = re.compile(
+    r"\b(any plans|plans (for|this|tonight|tomorrow)|what do you have planned|"
+    r"what did you (end up )?(do|doing|get up to)|did you (get out|do anything|do much|have a good|enjoy))\b",
+    re.IGNORECASE,
+)
+FOLLOW_UP_PROMPT = re.compile(
+    r"\b(you there|still up for|just checking|checking in|no worries if you('re| are) busy|did you see)\b|"
+    r"^\s*hello\?\s*$",
+    re.IGNORECASE,
+)
+MAX_REPLY_EXCERPTS = 3
+
+
+def _folded_text(text: str) -> str:
+    """Text with typographic apostrophes folded, so the conversational-shape regexes read both forms."""
+    return text.replace("\u2019", "'").replace("\u2018", "'")
+
+
+def _folded_body(message: Message) -> str:
+    return _folded_text(message.body)
+
+
+def _improvement_lens(review: SelfMessageReview) -> ImprovementLens:
+    """Classify the shape of one flat customer message; the match's reply is evidence, never the subject."""
+    body = _folded_body(review.message)
+    questions = [_folded_text(question) for question in _questions(review.message)]
+    if FOLLOW_UP_PROMPT.search(body):
+        return FOLLOW_UP_LENS
+    if questions:
+        if all(SMALL_TALK.search(question) or BROAD_QUESTION_PROMPT.search(question) for question in questions):
+            return BROAD_PROMPT_LENS
+        return SPECIFIC_QUESTION_LENS
+    if _depth(review.message) == "small_talk":
+        return THIN_ANSWER_LENS
+    return GENERIC_FLAT_LENS
+
+
+def _join_citations(citations: Sequence[str]) -> str:
+    if len(citations) == 1:
+        return citations[0]
+    if len(citations) == 2:
+        return " and ".join(citations)
+    return f"{', '.join(citations[:-1])} and {citations[-1]}"
+
+
+def _improvement_citations(group: Sequence[SelfMessageReview]) -> str:
+    """Cite each grouped customer message with its own words, capping long groups like the other pattern lists."""
+    citations = [f"{_label(r.message)} ({_excerpt(r.message)})" for r in group[:MAX_CITED]]
+    if len(group) > MAX_CITED:
+        return f"{', '.join(citations)} and {len(group) - MAX_CITED} more"
+    return _join_citations(citations)
+
+
+def _reply_excerpts(short: Sequence[SelfMessageReview]) -> str:
+    excerpts = [_excerpt(r.reply) for r in short[:MAX_REPLY_EXCERPTS] if r.reply is not None]
+    text = " / ".join(excerpts)
+    if len(short) > MAX_REPLY_EXCERPTS:
+        text += f" / +{len(short) - MAX_REPLY_EXCERPTS} more"
+    return text
+
+
+def _improvement_outcome_note(group: Sequence[SelfMessageReview]) -> str:
+    """State only what visibly came back for one grouped pattern, including reciprocal openings when they exist."""
+    short = [r for r in group if r.outcome == "short_reply" and r.reply is not None]
+    unanswered = len(group) - len(short)
+    if short and unanswered:
+        return (
+            "The visible outcomes were short replies or no recorded reply "
+            f"({len(short)} short, {unanswered} with no recorded reply)."
+        )
+    if not short:
+        return "No reply is recorded after it." if len(group) == 1 else "No reply is recorded after any of them."
+
+    note = (
+        f"The reply was short ({_reply_excerpts(short)})."
+        if len(group) == 1
+        else f"The replies were short ({_reply_excerpts(short)})."
+    )
+    asks_back = [r for r in short if r.reply is not None and ASKS_BACK.search(r.reply.body)]
+    if asks_back:
+        if len(group) == 1:
+            note += " That reply still handed the turn back with a question, so there was an opening to build on."
+        elif len(asks_back) == len(short):
+            note += " Those replies still handed the turn back with a question, so there was an opening to build on."
+        else:
+            note += " Some replies still handed the turn back with a question, so there was an opening to build on."
+    return note
+
+
+def _improvements(reviews: Sequence[SelfMessageReview]) -> List[str]:
+    """Group flat messages by their recurring shape and pair each pattern with an open direction.
+
+    Every hint cites the customer's own words and states only the observable
+    outcome (no reply, a short reply, or a mix). The direction names the lever
+    the customer controls — specificity, disclosure, intention or investment —
+    as an open question. It never diagnoses the match's reasons and never
+    drafts what to say instead. At most ``MAX_IMPROVEMENTS`` hints, in
+    conversation order.
     """
+    groups: Dict[str, Tuple[ImprovementLens, List[SelfMessageReview]]] = {}
+    for review in reviews:
+        if review.outcome not in ("no_reply", "short_reply"):
+            continue
+        lens = _improvement_lens(review)
+        if lens.key not in groups:
+            groups[lens.key] = (lens, [])
+        groups[lens.key][1].append(review)
+
     hints: List[str] = []
-    for r in reviews:
-        if r.outcome == "no_reply":
-            hints.append(
-                f"{_label(r.message)} ({_excerpt(r.message)}) got no reply. "
-                "That's the pattern, not the reason — is it worth thinking about?"
-            )
-        elif r.outcome == "short_reply":
-            hints.append(
-                f"{_label(r.message)} ({_excerpt(r.message)}) only drew a short reply ({_excerpt(r.reply)}). "  # type: ignore[arg-type]
-                "That's the pattern, not the reason — is it worth thinking about?"
-            )
+    for lens, group in groups.values():
+        shape = lens.singular if len(group) == 1 else lens.plural
+        hints.append(
+            f"{_improvement_citations(group)} {shape}. {_improvement_outcome_note(group)} {lens.direction}"
+        )
     return hints[:MAX_IMPROVEMENTS]
 
 

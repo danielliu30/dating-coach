@@ -81,14 +81,20 @@ engagement_score 0.5 and a comment saying there is nothing of the customer's \
 to review there.
 - engagement_score: 1.0 = the customer's messages here clearly drew engaged, \
 detailed replies; 0.0 = they went unanswered or were met with one-word replies.
-- "improvements" are up to 8 hints pointing out potential flaws, phrased as \
-hints to reflect on: a message that got no reply, a message that only got a \
-short reply, a message that closed the topic. Cite the message exactly as \
+- "improvements" are up to 8 hints pointing out potential flaws. Group repeated \
+flat messages into one pattern when they share a shape rather than repeating \
+the same observation. For each hint: cite every message it covers exactly as \
 Message N ("brief quote"), where N is its 1-based number (position + 1) and \
-the quote is the customer's own words. Frame each one as a pattern handed back to the customer to think \
-about ("here's what happened; is it worth thinking about?"), not as a verdict. \
-If the customer's final message has no reply recorded, the match may simply not \
-have answered yet: mention it neutrally, do not count it as a flaw.
+the quote is the customer's own words; state only the visible outcome (no reply, \
+a short reply, or a mix); name the concrete shape that may have made it hard to \
+answer (for example a broad check-in, a thin answer with little texture, or a \
+follow-up that adds no new thread); and end with an open question naming the \
+lever the customer controls (specificity, disclosure, intention or investment), \
+so they know what to examine without being told what to say. Do not write a \
+generic "is it worth thinking about?" by itself: the question must say what is \
+worth examining. If the customer's final message has no reply recorded, the \
+match may simply not have answered yet: mention it neutrally, do not count it \
+as a flaw.
 - NEVER infer or state WHY the match replied briefly, went quiet or lost \
 interest. You cannot know that. Describe only the observable outcome (no \
 reply, a short reply, an engaged reply); never write "because", "they lost \
