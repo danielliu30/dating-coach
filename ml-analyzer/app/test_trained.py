@@ -173,3 +173,49 @@ def test_trained_feedback_carries_the_long_conversation_patterns(tmp_path, monke
     result = asyncio.run(TrainedScorer(_settings(str(checkpoint))).analyze(request))
     assert result.overall.patterns == ["long-pattern"]
     assert seen == [request.messages]
+
+
+def _trained_with_patterns(tmp_path, monkeypatch: pytest.MonkeyPatch, patterns: list[str]) -> TrainedScorer:
+    """A TrainedScorer whose checkpoint loads fake libs and whose detectors return ``patterns``."""
+    import app.scoring.trained as trained
+
+    checkpoint = tmp_path / "ckpt"
+    checkpoint.mkdir()
+    _install_fake_libraries(monkeypatch, [0.5, 0.5, 0.5], {"tokenizer": 0, "model": 0})
+    monkeypatch.setattr(trained, "conversation_patterns", lambda messages: patterns)
+    return TrainedScorer(_settings(str(checkpoint)))
+
+
+def test_trained_prior_state_marks_recurrence_and_rep_outcome(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Prior-state memory reaches the trained response: recurring/resolved trajectory and rep verification."""
+    from app.schemas import CoachingState, Rep
+
+    recurring = "You wrote about twice as many words as they did."
+    scorer = _trained_with_patterns(tmp_path, monkeypatch, [recurring])
+    request = _request()
+    request.prior_state = CoachingState(
+        open_patterns=[recurring, "An old resolved pattern."],
+        open_reps=[Rep(pattern=recurring, constraint="hold this for your next 3 sends", status="in_progress")],
+    )
+    result = asyncio.run(scorer.analyze(request))
+    assert result.overall.trajectory == {recurring: "recurring", "An old resolved pattern.": "resolved"}
+    assert [rep.status for rep in result.overall.reps] == ["lapsed"]
+
+
+def test_trained_new_pattern_gets_an_assigned_rep(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A detected pattern the catalogue covers earns an assigned rep on the trained path."""
+    scorer = _trained_with_patterns(
+        tmp_path, monkeypatch, ["You wrote about twice as many words as they did across the conversation."]
+    )
+    result = asyncio.run(scorer.analyze(_request()))
+    assert len(result.overall.reps) == 1
+    assert result.overall.reps[0].status == "assigned"
+    assert result.overall.reps[0].constraint
+
+
+def test_trained_without_prior_state_has_empty_memory(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A first assessment on the trained path reports no trajectory and no reps, like the heuristic."""
+    scorer = _trained_with_patterns(tmp_path, monkeypatch, ["Some detected pattern."])
+    result = asyncio.run(scorer.analyze(_request()))
+    assert result.overall.trajectory == {}
+    assert result.overall.reps == []

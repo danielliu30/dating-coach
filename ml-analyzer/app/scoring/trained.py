@@ -18,7 +18,7 @@ from typing import Any, List, Sequence
 from ..coaching import AGENCY_VERSION, enforce_agency
 from ..config import Settings
 from ..schemas import AnalyzeRequest, AnalyzeResponse, Overall, Segment
-from .base import TRANSCRIPT_VERSION, Scorer, align_segments, chunk, clamp, transcript
+from .base import TRANSCRIPT_VERSION, Scorer, align_segments, chunk, clamp, compute_trajectory, transcript, update_reps
 from .heuristic import (
     HeuristicScorer,
     SelfMessageReview,
@@ -119,6 +119,7 @@ class TrainedScorer(Scorer):
 
         self_scores = [s.engagement_score for s, (_, _, _, r) in zip(segments, windows) if r]
         reciprocity = reciprocity_patterns(request.messages)
+        detected = conversation_patterns(request.messages)
         probes = reflection_questions(reviews, reciprocity, request.preferences, request.profile)
         overall = Overall(
             engagement_score=clamp(statistics.fmean(self_scores)) if self_scores else 0.5,
@@ -127,7 +128,11 @@ class TrainedScorer(Scorer):
             improvements=_improvements(reviews),
             reflection_questions=[p.text for p in probes],
             probes=probes,
-            patterns=conversation_patterns(request.messages),
+            patterns=detected,
+            trajectory=compute_trajectory(
+                request.prior_state.open_patterns if request.prior_state else [], detected),
+            reps=update_reps(
+                request.prior_state.open_reps if request.prior_state else [], detected),
         )
 
         prose = [s.comment for s in segments] + [overall.summary]
