@@ -333,6 +333,76 @@ def test_heuristic_improvements_do_not_flatten_a_specific_question_into_small_ta
     assert "what were you hoping to learn about them" in improvement
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Did you enjoy the ceramics class you mentioned?",
+        "What about you, do you want kids?",
+        "Did you see the ceramics exhibit at the museum?",
+    ],
+)
+def test_heuristic_improvements_judge_topical_questions_as_specific(body: str) -> None:
+    """Stock-opener wording with a real topic after it is not mislabeled as a broad check-in."""
+    response = asyncio.run(
+        HeuristicScorer(segment_size=2).analyze(
+            AnalyzeRequest(
+                conversation_id="conv-topical",
+                messages=[Message(position=0, sender="self", body=body), Message(position=1, sender="match", body="yeah")],
+            )
+        )
+    )
+
+    assert len(response.overall.improvements) == 1
+    improvement = response.overall.improvements[0]
+    assert "asks a specific question" in improvement
+    assert "broad check-in" not in improvement
+
+
+def test_heuristic_improvements_note_a_reciprocal_short_reply_in_a_mixed_group() -> None:
+    """A mixed short/no-reply group still credits a reciprocal opening, including emphatic '?!' punctuation."""
+    response = asyncio.run(
+        HeuristicScorer(segment_size=4).analyze(
+            AnalyzeRequest(
+                conversation_id="conv-mixed-reciprocal",
+                messages=[
+                    Message(position=0, sender="self", body="Any plans this weekend?"),
+                    Message(position=1, sender="match", body="Not really. You?!"),
+                    Message(position=2, sender="self", body="How was your week?"),
+                ],
+            )
+        )
+    )
+
+    assert len(response.overall.improvements) == 1
+    improvement = response.overall.improvements[0]
+    assert "(1 short, 1 with no recorded reply)" in improvement
+    assert "One short reply still handed the turn back with a question" in improvement
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Still up for coffee? I found a quiet place near your office that opens early.",
+        "I found a quiet place near your office that opens early. Still up for coffee?",
+    ],
+)
+def test_heuristic_improvements_do_not_call_a_detailed_follow_up_bare(body: str) -> None:
+    """A stock reminder around a concrete new detail is judged by that detail, not as a bare follow-up."""
+    response = asyncio.run(
+        HeuristicScorer(segment_size=2).analyze(
+            AnalyzeRequest(
+                conversation_id="conv-detailed-follow-up",
+                messages=[Message(position=0, sender="self", body=body), Message(position=1, sender="match", body="Maybe")],
+            )
+        )
+    )
+
+    assert len(response.overall.improvements) == 1
+    improvement = response.overall.improvements[0]
+    assert "asks a specific question" in improvement
+    assert "keeps the thread going without adding new information" not in improvement
+
+
 REJECTION_DIAGNOSIS = ("because", "reject", "lost interest", "turned them off", "put them off", "made it hard", "the reason they", "why they")
 
 
@@ -352,6 +422,7 @@ def test_heuristic_never_diagnoses_why_the_match_pulled_back() -> None:
 
     assert response.overall.summary.startswith("Your messages are not getting traction")
     assert len(response.overall.improvements) == 2
+    assert any("keeps the thread going without adding new information" in hint for hint in response.overall.improvements)
     for text in [response.overall.summary, *response.overall.improvements, *(s.comment for s in response.segments)]:
         lowered = text.lower()
         assert not any(phrase in lowered for phrase in REJECTION_DIAGNOSIS), text
@@ -1134,7 +1205,7 @@ def test_llm_goal_score_failure_falls_back_to_heuristic_goal_scores(monkeypatch,
     monkeypatch.setattr(scorer, "_complete", complete)
     request = AnalyzeRequest(conversation_id="f2", messages=messages, focus_areas=["feedback", "support"])
     response = asyncio.run(scorer.analyze(request))
-    assert response.model_version.endswith("+fallback:heuristic-v7")
+    assert response.model_version.endswith("+fallback:heuristic-v8")
     assert [g.goal for g in response.overall.goal_scores] == ["feedback"]
 
 
