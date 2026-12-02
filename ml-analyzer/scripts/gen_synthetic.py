@@ -147,13 +147,19 @@ def main(argv=None) -> int:
         default=None,
         help="outcome weights, e.g. ghosted=0.3,kept_talking=0.5,number_exchanged=0.1,date_set=0.1",
     )
+    parser.add_argument(
+        "--engine",
+        choices=("llm", "scripted"),
+        default="llm",
+        help="llm: LLM-written transcripts (needs LLM_API_KEY); scripted: code-composed transcripts, fully local",
+    )
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
     settings = get_settings()
-    if not settings.llm_configured:
-        logger.error("LLM_API_KEY is not set; generation needs a live provider")
+    if args.engine == "llm" and not settings.llm_configured:
+        logger.error("LLM_API_KEY is not set; generation needs a live provider (or use --engine scripted)")
         return 2
 
     personas = load_personas(iter(args.personas.read_text(encoding="utf-8").splitlines()))
@@ -176,12 +182,18 @@ def main(argv=None) -> int:
         logger.info("nothing to generate")
         return 0
 
-    async def run() -> list:
-        async with httpx.AsyncClient(timeout=settings.llm_timeout) as client:
-            complete = build_completion(client, settings)
-            return await generate_all(pending, complete, args.concurrency)
+    if args.engine == "scripted":
+        from training.scripted import conversation_row as scripted_row
 
-    rows = asyncio.run(run())
+        rows = [scripted_row(spec) for spec in pending]
+    else:
+
+        async def run() -> list:
+            async with httpx.AsyncClient(timeout=settings.llm_timeout) as client:
+                complete = build_completion(client, settings)
+                return await generate_all(pending, complete, args.concurrency)
+
+        rows = asyncio.run(run())
     failed = len(pending) - len(rows)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("a", encoding="utf-8") as handle:
