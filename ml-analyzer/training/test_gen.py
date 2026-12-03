@@ -126,6 +126,16 @@ class TestParseMessages:
         with pytest.raises(ValueError, match="outside"):
             gen.parse_messages(_payload(n_self=61, n_match=60))
 
+    def test_remaps_common_sender_aliases(self):
+        senders = ["self", "other", "me", "them", "self", "partner", "user", "match"]
+        messages = gen.parse_messages(json.dumps({"messages": [{"sender": s, "body": "b"} for s in senders]}))
+        assert [m["sender"] for m in messages] == ["self", "match"] * 4
+
+    def test_still_rejects_unknown_senders(self):
+        payload = json.dumps({"messages": [{"sender": "bot", "body": "hi"}] * 8})
+        with pytest.raises(ValueError, match="malformed"):
+            gen.parse_messages(payload)
+
 
 class TestReplyReceived:
     def test_true_when_match_ends(self):
