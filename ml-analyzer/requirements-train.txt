@@ -7,4 +7,4 @@ datasets==3.2.0
 numpy==2.2.1
 accelerate==1.2.1
 # Uncomment for the LoRA / generative recipe described in README.md
-# peft==0.14.0
+peft==0.14.0
