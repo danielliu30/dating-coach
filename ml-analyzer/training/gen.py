@@ -71,6 +71,27 @@ MIN_MESSAGES = 6
 MAX_MESSAGES = 120
 MAX_BODY_CHARS = 1000
 
+# Small local models often paraphrase the sender names instead of copying the
+# contract's "self"/"match". Remap the common aliases; anything else still fails.
+SENDER_ALIASES = {
+    "other": "match",
+    "them": "match",
+    "the_match": "match",
+    "partner": "match",
+    "match_": "match",
+    "me": "self",
+    "user": "self",
+    "customer": "self",
+    "client": "self",
+}
+
+
+def _sender(raw: Any) -> Optional[str]:
+    if not isinstance(raw, str):
+        return None
+    sender = raw.strip().lower()
+    return sender if sender in ("self", "match") else SENDER_ALIASES.get(sender)
+
 # Probability a conversation contains one long pause (6-48h) between messages.
 PAUSE_PROB = 0.25
 
@@ -122,6 +143,7 @@ def plan_generation(
     count: int,
     seed: int = 0,
     outcome_weights: Optional[Dict[str, float]] = None,
+    id_prefix: str = "syn",
 ) -> List[GenSpec]:
     """Deterministically lay out ``count`` generation specs from ``personas``.
 
@@ -147,8 +169,8 @@ def plan_generation(
         platform = _persona_platform(persona, rng)
         specs.append(
             GenSpec(
-                conversation_id=f"syn-{index:05d}",
-                user_id=f"syn-{persona.persona_id}" if persona else f"syn-user-{index:05d}",
+                conversation_id=f"{id_prefix}-{index:05d}",
+                user_id=f"{id_prefix}-{persona.persona_id}" if persona else f"{id_prefix}-user-{index:05d}",
                 persona=persona,
                 platform=platform,
                 min_messages=lo,
@@ -214,9 +236,9 @@ def parse_messages(text: str) -> List[Dict[str, str]]:
         raise ValueError(f"generation returned {len(items)} messages, outside {MIN_MESSAGES}-{MAX_MESSAGES}")
     messages: List[Dict[str, str]] = []
     for item in items:
-        sender = item.get("sender") if isinstance(item, dict) else None
+        sender = _sender(item.get("sender")) if isinstance(item, dict) else None
         body = item.get("body") if isinstance(item, dict) else None
-        if sender not in ("self", "match") or not isinstance(body, str) or not body.strip():
+        if sender is None or not isinstance(body, str) or not body.strip():
             raise ValueError(f"generation returned a malformed message: {str(item)[:80]!r}")
         body = body.strip()
         if len(body) > MAX_BODY_CHARS:
