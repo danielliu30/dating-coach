@@ -122,7 +122,7 @@ git -C "$DEPLOY_DIR" merge --ff-only "$DEPLOY_GIT_REF"
 
 # 2. Build images from docker-compose.yml — the single source of truth.
 log "building images"
-docker compose --project-directory "$DEPLOY_DIR" --env-file "$ENV_FILE" build
+docker compose --project-directory "$DEPLOY_DIR" --env-file "$ENV_FILE" --profile gateway build
 
 # Swarm-scoped overlay the migrate gate and stack share; created on first
 # boot before the stack exists.
