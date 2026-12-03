@@ -173,6 +173,22 @@ while :; do
     sleep 5
 done
 
+mismatched="$(docker stack services "$DEPLOY_STACK" --format '{{.Name}} {{.Image}}' \
+    | awk -v prefix="${DOCKERHUB_NAMESPACE}/dating-coach-" -v tag=":${IMAGE_TAG}" '
+        {
+            split($2, ref, "@")
+            if (index(ref[1], prefix) == 1 &&
+                (length(ref[1]) < length(tag) || substr(ref[1], length(ref[1]) - length(tag) + 1) != tag)) {
+                print $1
+            }
+        }
+    ')"
+if [ -n "$mismatched" ]; then
+    log "services not on image tag $IMAGE_TAG: $mismatched" >&2
+    docker stack services "$DEPLOY_STACK"
+    exit 1
+fi
+
 if curl -fsS --max-time 10 "$DEPLOY_HEALTH_URL" >/dev/null; then
     echo "$remote_sha" > "$MARKER"
     emit_deploy_event ok
