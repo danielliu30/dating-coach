@@ -153,6 +153,12 @@ def main(argv=None) -> int:
         default="llm",
         help="llm: LLM-written transcripts (needs LLM_API_KEY); scripted: code-composed transcripts, fully local",
     )
+    parser.add_argument(
+        "--id-prefix",
+        type=str,
+        default="syn",
+        help="conversation/user id prefix, e.g. llm to keep corpora distinct when files are merged",
+    )
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -169,7 +175,10 @@ def main(argv=None) -> int:
     logger.info("loaded %d personas from %s", len(personas), args.personas)
 
     try:
-        specs = plan_generation(personas, args.count, seed=args.seed, outcome_weights=_parse_mix(args.mix))
+        specs = plan_generation(
+            personas, args.count, seed=args.seed,
+            outcome_weights=_parse_mix(args.mix), id_prefix=args.id_prefix,
+        )
     except ValueError as exc:
         logger.error("invalid --mix: %s", exc)
         return 2
