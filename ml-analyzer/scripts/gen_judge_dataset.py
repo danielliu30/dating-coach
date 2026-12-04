@@ -5,9 +5,11 @@
 For each conversation row, ``HeuristicScorer`` produces a full analysis;
 this script writes it back in the exact JSON contract ``LLMScorer._parse``
 validates, so a small instruct model can be fine-tuned to author the same
-judgements. Input is the ``training.dataset.transcript`` rendering — the
-``[meta]`` line plus numbered messages — matching what the served model
-sees. ``trajectory``/``reps``/``coach_referral`` are deliberately excluded:
+judgements. Input is the boundary directive serving will send (same phrasing
+as ``LLMScorer._user_prompt``) plus the ``training.dataset.transcript``
+rendering — the ``[meta]`` line plus numbered messages — so the trained judge
+segments at given boundaries rather than inventing its own.
+``trajectory``/``reps``/``coach_referral`` are deliberately excluded:
 those are computed in code after scoring, not model output.
 
 Output rows: {"conversation_id", "user_id", "input": <transcript>,
@@ -26,6 +28,7 @@ from typing import Any, Dict, List
 
 from app.config import get_settings
 from app.schemas import AnalyzeRequest, Message, UserProfile
+from app.scoring.base import chunk
 from app.scoring.heuristic import HeuristicScorer
 from training.dataset import transcript
 
@@ -82,17 +85,38 @@ def _request(row: Dict[str, Any]) -> AnalyzeRequest:
     )
 
 
+def judge_input(request: AnalyzeRequest, segment_size: int) -> str:
+    """Prompt text: the serving-time boundary directive plus the transcript.
+
+    Mirrors ``LLMScorer._user_prompt`` so a trained judge learns to segment
+    at the boundaries serving will hand it, not invent its own.
+    """
+    boundaries = [(start, end) for start, end, _ in chunk(request.messages, segment_size)]
+    segment_spec = ", ".join(f"[{start}-{end}]" for start, end in boundaries)
+    return (
+        f"Use exactly these segment boundaries (start-end message positions): {segment_spec}\n\n"
+        f"{transcript(request.messages)}"
+    )
+
+
 async def judge_rows(rows: List[Dict[str, Any]], segment_size: int) -> List[Dict[str, Any]]:
     scorer = HeuristicScorer(segment_size=segment_size)
     out = []
     for row in rows:
         request = _request(row)
         response = await scorer.analyze(request)
+        emitted = [(s.start_position, s.end_position) for s in response.segments]
+        expected = [(start, end) for start, end, _ in chunk(request.messages, segment_size)]
+        if emitted != expected:
+            raise ValueError(
+                f"{row.get('conversation_id')}: scorer segment boundaries {emitted} "
+                f"do not match chunk boundaries {expected}"
+            )
         out.append(
             {
                 "conversation_id": row.get("conversation_id"),
                 "user_id": row.get("user_id"),
-                "input": transcript(request.messages),
+                "input": judge_input(request, segment_size),
                 "target": json.dumps(_contract(response), ensure_ascii=False),
             }
         )

@@ -34,7 +34,8 @@ class TestJudgePairs:
         row = _row()
         pair = _pair(row)
         assert pair["conversation_id"] == row["conversation_id"]
-        assert pair["input"].startswith("[meta]")
+        assert pair["input"].startswith("Use exactly these segment boundaries")
+        assert "[meta]" in pair["input"]
         target = json.loads(pair["target"])
         assert set(target) == {"segments", "overall"}
         overall = target["overall"]
@@ -54,6 +55,16 @@ class TestJudgePairs:
         for seg, (start, end) in zip(target["segments"], expected):
             assert (seg["start_position"], seg["end_position"]) == (start, end)
             assert 0.0 <= seg["engagement_score"] <= 1.0
+
+    def test_input_directive_lists_chunk_boundaries(self):
+        row = _row()
+        pair = _pair(row)
+        n = len(row["messages"])
+        spec = ", ".join(f"[{s}-{min(s + 3, n - 1)}]" for s in range(0, n, 4))
+        first_line = pair["input"].splitlines()[0]
+        assert first_line == (
+            f"Use exactly these segment boundaries (start-end message positions): {spec}"
+        )
 
     def test_deterministic(self):
         row = _row()
