@@ -8,3 +8,5 @@ numpy==2.2.1
 accelerate==1.2.1
 # Uncomment for the LoRA / generative recipe described in README.md
 peft==0.14.0
+# Uncomment for QLoRA (4-bit base) on tight-VRAM cards; enables --qlora
+bitsandbytes==0.45.0
