@@ -274,63 +274,89 @@ class LLMScorer(Scorer):
         focus_areas: Sequence[str] = (),
         prior_state: Optional[CoachingState] = None,
     ) -> AnalyzeResponse:
-        payload: Dict[str, Any] = json.loads(_strip_fences(raw))
-        by_boundary: Dict[tuple[int, int], Segment] = {}
-        for item in payload.get("segments", []):
-            key = (int(item["start_position"]), int(item["end_position"]))
-            if key not in boundaries:
-                raise ValueError(f"llm returned unknown segment boundary {key}")
-            if key in by_boundary:
-                raise ValueError(f"llm returned duplicate segment {key}")
-            by_boundary[key] = Segment(
-                start_position=key[0],
-                end_position=key[1],
-                engagement_score=clamp(item.get("engagement_score", 0.5)),
-                comment=str(item.get("comment", ""))[:500],
-            )
-
-        # Partial coverage would silently hide part of the conversation from the
-        # user, so treat it as a failed completion and let the caller fall back.
-        missing = [b for b in boundaries if b not in by_boundary]
-        if missing:
-            raise ValueError(f"llm did not score segments {missing}")
-        segments: List[Segment] = [by_boundary[b] for b in boundaries]
-
-        overall = payload.get("overall", {})
-        strengths = _string_list(overall, "strengths", LIST_LIMITS["strengths"])
-        improvements = _string_list(overall, "improvements", LIST_LIMITS["improvements"])
-        reflection_questions = _string_list(overall, "reflection_questions", LIST_LIMITS["reflection_questions"])
-        patterns = _string_list(overall, "patterns", LIST_LIMITS["patterns"])
-        probes = _probes(overall, PROBE_LIMIT)
-        if probes and not reflection_questions:
-            reflection_questions = [p.text for p in probes]
-        goal_scores = _goal_scores(overall, focus_areas)
-        prose = [s.comment for s in segments] + [str(overall.get("summary", ""))]
-        prose += strengths + improvements + reflection_questions + patterns
-        prose += [p.text for p in probes]
-        prose += [g.comment for g in goal_scores]
-        enforce_agency(prose, sources, match_name)
-        scores = [s.engagement_score for s in segments]
-        return AnalyzeResponse(
+        return parse_contract(
+            raw,
+            boundaries,
             model_version=self.version,
-            segments=align_segments(segments),
-            overall=Overall(
-                engagement_score=clamp(
-                    overall.get("engagement_score", sum(scores) / len(scores) if scores else 0.5)
-                ),
-                summary=str(overall.get("summary", ""))[:1000],
-                strengths=strengths,
-                improvements=improvements,
-                reflection_questions=reflection_questions,
-                probes=probes,
-                patterns=patterns,
-                goal_scores=goal_scores,
-                trajectory=compute_trajectory(
-                    prior_state.open_patterns if prior_state else [], patterns),
-                reps=update_reps(
-                    prior_state.open_reps if prior_state else [], patterns),
-            ),
+            sources=sources,
+            match_name=match_name,
+            focus_areas=focus_areas,
+            prior_state=prior_state,
         )
+
+
+def parse_contract(
+    raw: str,
+    boundaries: List[tuple[int, int]],
+    model_version: str,
+    sources: Sequence[str] = (),
+    match_name: Optional[str] = None,
+    focus_areas: Sequence[str] = (),
+    prior_state: Optional[CoachingState] = None,
+) -> AnalyzeResponse:
+    """Validate raw scorer JSON into an AnalyzeResponse.
+
+    Shared by ``LLMScorer`` (remote completions) and ``JudgeScorer`` (local
+    generative adapter): both must emit the same segments/overall shape, cover
+    exactly the given boundaries, and pass the agency prose checks.
+    """
+    payload: Dict[str, Any] = json.loads(_strip_fences(raw))
+    by_boundary: Dict[tuple[int, int], Segment] = {}
+    for item in payload.get("segments", []):
+        key = (int(item["start_position"]), int(item["end_position"]))
+        if key not in boundaries:
+            raise ValueError(f"llm returned unknown segment boundary {key}")
+        if key in by_boundary:
+            raise ValueError(f"llm returned duplicate segment {key}")
+        by_boundary[key] = Segment(
+            start_position=key[0],
+            end_position=key[1],
+            engagement_score=clamp(item.get("engagement_score", 0.5)),
+            comment=str(item.get("comment", ""))[:500],
+        )
+
+    # Partial coverage would silently hide part of the conversation from the
+    # user, so treat it as a failed completion and let the caller fall back.
+    missing = [b for b in boundaries if b not in by_boundary]
+    if missing:
+        raise ValueError(f"llm did not score segments {missing}")
+    segments: List[Segment] = [by_boundary[b] for b in boundaries]
+
+    overall = payload.get("overall", {})
+    strengths = _string_list(overall, "strengths", LIST_LIMITS["strengths"])
+    improvements = _string_list(overall, "improvements", LIST_LIMITS["improvements"])
+    reflection_questions = _string_list(overall, "reflection_questions", LIST_LIMITS["reflection_questions"])
+    patterns = _string_list(overall, "patterns", LIST_LIMITS["patterns"])
+    probes = _probes(overall, PROBE_LIMIT)
+    if probes and not reflection_questions:
+        reflection_questions = [p.text for p in probes]
+    goal_scores = _goal_scores(overall, focus_areas)
+    prose = [s.comment for s in segments] + [str(overall.get("summary", ""))]
+    prose += strengths + improvements + reflection_questions + patterns
+    prose += [p.text for p in probes]
+    prose += [g.comment for g in goal_scores]
+    enforce_agency(prose, sources, match_name)
+    scores = [s.engagement_score for s in segments]
+    return AnalyzeResponse(
+        model_version=model_version,
+        segments=align_segments(segments),
+        overall=Overall(
+            engagement_score=clamp(
+                overall.get("engagement_score", sum(scores) / len(scores) if scores else 0.5)
+            ),
+            summary=str(overall.get("summary", ""))[:1000],
+            strengths=strengths,
+            improvements=improvements,
+            reflection_questions=reflection_questions,
+            probes=probes,
+            patterns=patterns,
+            goal_scores=goal_scores,
+            trajectory=compute_trajectory(
+                prior_state.open_patterns if prior_state else [], patterns),
+            reps=update_reps(
+                prior_state.open_reps if prior_state else [], patterns),
+        ),
+    )
 
 
 def output_token_budget(segment_count: int, focus_areas: Sequence[str], cap: int) -> int:
