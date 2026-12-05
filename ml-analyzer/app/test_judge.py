@@ -9,7 +9,7 @@ from app.scoring.judge import JudgeScorer
 
 
 def _settings(model_dir: str, segment_size: int = 2) -> Settings:
-    """Build judge-backend settings; the adapter dir rides in ``model_dir`` until ``ML_JUDGE_MODEL_DIR`` exists."""
+    """Build judge-backend settings for the supplied adapter directory."""
     return Settings(
         backend="judge",
         llm_provider="openai",
@@ -17,8 +17,9 @@ def _settings(model_dir: str, segment_size: int = 2) -> Settings:
         llm_model="unused",
         llm_base_url="https://unused.test/v1",
         llm_timeout=5.0,
-        model_dir=model_dir,
+        model_dir="unused",
         segment_size=segment_size,
+        judge_model_dir=model_dir,
     )
 
 
