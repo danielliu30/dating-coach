@@ -300,7 +300,7 @@ def parse_contract(
     generative adapter): both must emit the same segments/overall shape, cover
     exactly the given boundaries, and pass the agency prose checks.
     """
-    payload: Dict[str, Any] = json.loads(_strip_fences(raw))
+    payload: Dict[str, Any] = _load_payload(raw)
     by_boundary: Dict[tuple[int, int], Segment] = {}
     for item in payload.get("segments", []):
         key = (int(item["start_position"]), int(item["end_position"]))
@@ -564,3 +564,32 @@ def _strip_fences(raw: str) -> str:
         text = text.split("\n", 1)[1] if "\n" in text else text
         text = text.rsplit("```", 1)[0]
     return text.strip()
+
+
+def _load_payload(raw: str) -> Dict[str, Any]:
+    """Parse scorer JSON, salvaging a complete leading object over trailing junk.
+
+    Generative backends occasionally append a stray key or closing brace after
+    the root object. Trying progressively shorter ``}``-terminated prefixes and
+    keeping the longest that parses rescues those completions. Mid-document
+    damage still raises — and boundary validation downstream rejects a prefix
+    that lost segments — so this can only widen acceptance for genuinely
+    finished output, never admit a worse one.
+    """
+    text = _strip_fences(raw)
+    try:
+        payload = json.loads(text)
+        if isinstance(payload, dict):
+            return payload
+    except json.JSONDecodeError:
+        pass
+    for end in range(len(text), 0, -1):
+        if text[end - 1] != "}":
+            continue
+        try:
+            payload = json.loads(text[:end])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(payload, dict):
+            return payload
+    raise ValueError("unparseable scorer JSON")
