@@ -23,6 +23,8 @@ class Settings:
     # Ceiling on the LLM scorer's output token budget, which otherwise grows
     # with the number of segments in the conversation.
     llm_max_output_tokens: int = 8192
+    # Directory holding the generative judge LoRA adapter (ML_BACKEND=judge).
+    judge_model_dir: str = "artifacts/judge"
     profile_evidence_enabled: bool = False
     # Embeddings for the backend's RAG retrieval: an OpenAI-compatible
     # /embeddings endpoint (OpenAI by default, Voyage via a different base URL).
@@ -91,6 +93,7 @@ def get_settings() -> Settings:
         model_dir=env("ML_MODEL_DIR", "artifacts/segment-scorer"),
         segment_size=int(env("ML_SEGMENT_SIZE", "4")),
         llm_max_output_tokens=positive_int("LLM_MAX_OUTPUT_TOKENS", "8192"),
+        judge_model_dir=env("ML_JUDGE_MODEL_DIR", "artifacts/judge"),
         profile_evidence_enabled=env("ML_PROFILE_EVIDENCE_ENABLED", "false").lower() == "true",
         embedding_provider=embedding_provider,
         embedding_api_key=embedding_api_key,

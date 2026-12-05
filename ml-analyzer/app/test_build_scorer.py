@@ -1,10 +1,16 @@
 import logging
 
 from app.config import Settings
-from app.scoring import HeuristicScorer, LLMScorer, TrainedScorer, build_scorer
+from app.scoring import HeuristicScorer, JudgeScorer, LLMScorer, TrainedScorer, build_scorer
 
 
-def _settings(backend: str, api_key: str = "", segment_size: int = 4, model_dir: str = "any/path") -> Settings:
+def _settings(
+    backend: str,
+    api_key: str = "",
+    segment_size: int = 4,
+    model_dir: str = "any/path",
+    judge_model_dir: str = "artifacts/judge",
+) -> Settings:
     """Build direct Settings values for scorer backend selection tests."""
     return Settings(
         backend=backend,
@@ -15,6 +21,7 @@ def _settings(backend: str, api_key: str = "", segment_size: int = 4, model_dir:
         llm_timeout=5.0,
         model_dir=model_dir,
         segment_size=segment_size,
+        judge_model_dir=judge_model_dir,
     )
 
 
@@ -22,6 +29,13 @@ def test_build_scorer_selects_trained_without_loading_checkpoint() -> None:
     """The trained backend returns TrainedScorer without checking its checkpoint at construction."""
     scorer = build_scorer(_settings("trained"))
     assert isinstance(scorer, TrainedScorer)
+
+
+def test_build_scorer_selects_judge_without_loading_adapter() -> None:
+    """The judge backend returns JudgeScorer pointed at judge_model_dir without loading it."""
+    scorer = build_scorer(_settings("judge", judge_model_dir="artifacts/judge-v3"))
+    assert isinstance(scorer, JudgeScorer)
+    assert str(scorer.model_dir) == "artifacts/judge-v3"
 
 
 def test_build_scorer_selects_heuristic_and_preserves_segment_size() -> None:
