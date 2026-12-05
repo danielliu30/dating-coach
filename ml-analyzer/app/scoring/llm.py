@@ -293,19 +293,22 @@ def parse_contract(
     match_name: Optional[str] = None,
     focus_areas: Sequence[str] = (),
     prior_state: Optional[CoachingState] = None,
+    require_exact_boundaries: bool = True,
 ) -> AnalyzeResponse:
     """Validate raw scorer JSON into an AnalyzeResponse.
 
     Shared by ``LLMScorer`` (remote completions) and ``JudgeScorer`` (local
     generative adapter): both must emit the same segments/overall shape, cover
-    exactly the given boundaries, and pass the agency prose checks.
+    the conversation, and pass the agency prose checks. With
+    ``require_exact_boundaries`` (the default) segments must match the given
+    boundaries exactly; when False — the judge path — a contiguous
+    repartition of the same span is accepted since the analysis remains
+    complete.
     """
     payload: Dict[str, Any] = _load_payload(raw)
     by_boundary: Dict[tuple[int, int], Segment] = {}
     for item in payload.get("segments", []):
         key = (int(item["start_position"]), int(item["end_position"]))
-        if key not in boundaries:
-            raise ValueError(f"llm returned unknown segment boundary {key}")
         if key in by_boundary:
             raise ValueError(f"llm returned duplicate segment {key}")
         by_boundary[key] = Segment(
@@ -317,10 +320,30 @@ def parse_contract(
 
     # Partial coverage would silently hide part of the conversation from the
     # user, so treat it as a failed completion and let the caller fall back.
-    missing = [b for b in boundaries if b not in by_boundary]
-    if missing:
-        raise ValueError(f"llm did not score segments {missing}")
-    segments: List[Segment] = [by_boundary[b] for b in boundaries]
+    if require_exact_boundaries:
+        unknown = [b for b in by_boundary if b not in boundaries]
+        if unknown:
+            raise ValueError(f"llm returned unknown segment boundary {unknown[0]}")
+        missing = [b for b in boundaries if b not in by_boundary]
+        if missing:
+            raise ValueError(f"llm did not score segments {missing}")
+        segments: List[Segment] = [by_boundary[b] for b in boundaries]
+    else:
+        emitted = sorted(by_boundary.values(), key=lambda s: s.start_position)
+        # Segments wholly past the end of the conversation are pure
+        # hallucination — the judge occasionally appends one — so they are
+        # dropped before the coverage check rather than failing it.
+        emitted = [s for s in emitted if boundaries and s.start_position <= boundaries[-1][1]]
+        if not emitted or not boundaries:
+            raise ValueError("llm returned no segments")
+        cursor = boundaries[0][0]
+        for seg in emitted:
+            if seg.start_position != cursor:
+                raise ValueError(f"llm returned non-contiguous segments at {seg.start_position}")
+            cursor = seg.end_position + 1
+        if cursor - 1 != boundaries[-1][1]:
+            raise ValueError(f"llm segment coverage ends at {cursor - 1}, expected {boundaries[-1][1]}")
+        segments = emitted
 
     overall = payload.get("overall", {})
     strengths = _string_list(overall, "strengths", LIST_LIMITS["strengths"])

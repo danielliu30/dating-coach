@@ -21,6 +21,7 @@ from app.scoring.llm import (
     LLMScorer,
     citation_sources,
     output_token_budget,
+    parse_contract,
     profile_spec,
     similar_spec,
 )
@@ -283,6 +284,60 @@ def test_parse_rejects_mid_document_damage() -> None:
     )
     with pytest.raises(ValueError):
         scorer._parse(raw, [(0, 1)])
+
+
+def test_parse_relaxed_boundaries_accepts_contiguous_repartition() -> None:
+    """require_exact_boundaries=False accepts a different contiguous tiling of the same span —
+    the judge path's rescue for repartitioned-but-complete output."""
+    raw = json.dumps(
+        {
+            "segments": [
+                {"start_position": 0, "end_position": 1, "engagement_score": 0.4, "comment": "a"},
+                {"start_position": 2, "end_position": 5, "engagement_score": 0.6, "comment": "b"},
+                {"start_position": 6, "end_position": 7, "engagement_score": 0.5, "comment": "c"},
+            ],
+            "overall": {"engagement_score": 0.5},
+        }
+    )
+    result = parse_contract(
+        raw, [(0, 3), (4, 7)], model_version="test", require_exact_boundaries=False
+    )
+    assert [(s.start_position, s.end_position) for s in result.segments] == [(0, 1), (2, 5), (6, 7)]
+
+
+def test_parse_relaxed_boundaries_drops_trailing_overrun() -> None:
+    """Segments wholly past the last message are dropped, not failed — observed judge output
+    appends a segment for a nonexistent message after correct coverage."""
+    raw = json.dumps(
+        {
+            "segments": [
+                {"start_position": 0, "end_position": 3, "engagement_score": 0.4, "comment": "a"},
+                {"start_position": 4, "end_position": 4, "engagement_score": 0.9, "comment": "b"},
+            ],
+            "overall": {"engagement_score": 0.4},
+        }
+    )
+    result = parse_contract(raw, [(0, 3)], model_version="test", require_exact_boundaries=False)
+    assert [(s.start_position, s.end_position) for s in result.segments] == [(0, 3)]
+
+
+def test_parse_relaxed_boundaries_rejects_incomplete_coverage() -> None:
+    """Gaps, overlaps, or a span that stops early are still failed completions."""
+    cases = [
+        [{"start_position": 0, "end_position": 1, "engagement_score": 0.4}],   # stops early
+        [{"start_position": 0, "end_position": 2, "engagement_score": 0.4},
+         {"start_position": 4, "end_position": 7, "engagement_score": 0.4}],   # gap at 3
+        [{"start_position": 0, "end_position": 3, "engagement_score": 0.4},
+         {"start_position": 3, "end_position": 7, "engagement_score": 0.4}],   # overlap at 3
+        [{"start_position": 0, "end_position": 3, "engagement_score": 0.4},
+         {"start_position": 4, "end_position": 8, "engagement_score": 0.4}],   # overruns span
+    ]
+    for segments in cases:
+        raw = json.dumps({"segments": segments, "overall": {"engagement_score": 0.4}})
+        with pytest.raises(ValueError):
+            parse_contract(
+                raw, [(0, 3), (4, 7)], model_version="test", require_exact_boundaries=False
+            )
 
 
 def test_output_token_budget_grows_with_segments() -> None:
