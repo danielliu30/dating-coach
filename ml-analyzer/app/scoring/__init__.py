@@ -7,7 +7,9 @@ import logging
 from ..config import Settings
 from .base import Scorer
 from .heuristic import HeuristicScorer
+from .hybrid import HybridJudgeScorer
 from .image import HeuristicImageScorer, ImageScorer, LLMImageScorer, build_image_scorer
+from .judge import JudgeScorer
 from .llm import LLMScorer
 from .reviews import HeuristicReviewSummarizer, LLMReviewSummarizer, ReviewSummarizer, build_review_summarizer
 from .trained import TrainedScorer
@@ -19,6 +21,8 @@ __all__ = [
     "Scorer",
     "HeuristicScorer",
     "LLMScorer",
+    "JudgeScorer",
+    "HybridJudgeScorer",
     "TrainedScorer",
     "build_scorer",
     "ImageScorer",
@@ -39,6 +43,10 @@ __all__ = [
 def build_scorer(settings: Settings) -> Scorer:
     if settings.backend == "trained":
         return TrainedScorer(settings)
+    if settings.backend == "judge":
+        return JudgeScorer(settings)
+    if settings.backend == "judge+head":
+        return HybridJudgeScorer(settings)
     if settings.backend == "heuristic":
         return HeuristicScorer(settings.segment_size)
     if not settings.llm_configured:
