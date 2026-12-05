@@ -161,7 +161,12 @@ services:
 
   ml-analyzer:
     image: ${DOCKERHUB_NAMESPACE:-danielliu30}/dating-coach-ml-analyzer:${IMAGE_TAG:-latest}
-    build: ./ml-analyzer
+    build:
+      context: ./ml-analyzer
+      args:
+        # 1 installs requirements-train.txt (torch/peft/bitsandbytes) — needed
+        # for ML_BACKEND=trained/judge/judge+head and scripts/train_judge.
+        INSTALL_TRAINING_DEPS: ${ML_INSTALL_TRAINING_DEPS:-0}
     command: ['sh', '-c', 'uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers ${UVICORN_WORKERS:-1} 2>&1 | tee -a /logs/ml-analyzer.log']
     # /models holds train.py checkpoints (ML_MODEL_DIR defaults under it);
     # persist so trained scorers survive down/recreate.
@@ -183,6 +188,7 @@ services:
       EMBEDDING_TIMEOUT_SECONDS: ${EMBEDDING_TIMEOUT_SECONDS:-15}
       ML_SEGMENT_SIZE: ${ML_SEGMENT_SIZE:-6}
       ML_MODEL_DIR: ${ML_MODEL_DIR:-/models/segment-scorer}
+      ML_JUDGE_MODEL_DIR: ${ML_JUDGE_MODEL_DIR:-/models/judge}
       UVICORN_WORKERS: ${ML_UVICORN_WORKERS:-1}
     ports: ['${ML_ANALYZER_PORT:-127.0.0.1:8000}:8000']
     logging: *default-logging
