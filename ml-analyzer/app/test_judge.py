@@ -126,9 +126,17 @@ def test_invalid_json_falls_back_to_heuristic(tmp_path, monkeypatch: pytest.Monk
     assert len(result.segments) == 2
 
 
-def test_wrong_boundaries_fall_back_to_heuristic(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Segments that do not match the injected boundaries are rejected."""
+def test_contiguous_repartition_is_accepted(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A repartition that still tiles the whole span is complete analysis, not a failure."""
     scorer = _scorer(tmp_path, monkeypatch, _contract([(0, 3)]))
+    result = asyncio.run(scorer.analyze(_request()))
+    assert "+fallback:" not in result.model_version
+    assert [(s.start_position, s.end_position) for s in result.segments] == [(0, 3)]
+
+
+def test_gapped_segments_fall_back_to_heuristic(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Coverage with a hole in it is a failed completion, same as the strict path."""
+    scorer = _scorer(tmp_path, monkeypatch, _contract([(0, 1), (3, 3)]))
     result = asyncio.run(scorer.analyze(_request()))
     assert "+fallback:heuristic-" in result.model_version
 
