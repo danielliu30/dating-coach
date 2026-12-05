@@ -193,6 +193,7 @@ services:
       LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-45}
       ML_SEGMENT_SIZE: ${ML_SEGMENT_SIZE:-6}
       ML_MODEL_DIR: ${ML_MODEL_DIR:-/models/segment-scorer}
+      ML_JUDGE_MODEL_DIR: ${ML_JUDGE_MODEL_DIR:-/models/judge}
       UVICORN_WORKERS: ${ML_UVICORN_WORKERS:-1}
     init: true
     healthcheck:
