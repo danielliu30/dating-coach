@@ -257,6 +257,34 @@ def test_parse_strips_fences_and_clamps_scores() -> None:
     assert result.overall.engagement_score == 1.0
 
 
+def test_parse_salvages_trailing_junk() -> None:
+    """A complete JSON object followed by structural junk (a stray closing brace, a duplicated
+    trailing key — observed in generative-judge output) is salvaged at the longest parseable prefix."""
+    scorer = LLMScorer(_settings())
+    good = json.dumps(
+        {
+            "segments": [{"start_position": 0, "end_position": 1, "engagement_score": 0.4, "comment": "c"}],
+            "overall": {"engagement_score": 0.4, "summary": "s"},
+        }
+    )
+    for suffix in ('}}', ', "probes": []}}', ' } trailing prose'):
+        result = scorer._parse(good + suffix, [(0, 1)])
+        assert result.segments[0].engagement_score == 0.4
+        assert result.overall.summary == "s"
+
+
+def test_parse_rejects_mid_document_damage() -> None:
+    """An unescaped quote inside a string is not salvageable: the surviving prefix
+    loses required segments, so the completion must fail and let the caller fall back."""
+    scorer = LLMScorer(_settings())
+    raw = (
+        '{"segments": [{"start_position": 0, "end_position": 1, "engagement_score": 0.4, '
+        '"comment": "said "thing" to you."}], "overall": {"engagement_score": 0.4}}'
+    )
+    with pytest.raises(ValueError):
+        scorer._parse(raw, [(0, 1)])
+
+
 def test_output_token_budget_grows_with_segments() -> None:
     """Each segment adds a fixed allowance on top of an overall block sized for every LIST_LIMITS item."""
     overall = 250 + 75 * (sum(LIST_LIMITS.values()) + PROBE_LIMIT)
