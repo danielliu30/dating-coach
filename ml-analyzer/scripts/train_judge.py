@@ -112,6 +112,7 @@ def main() -> None:
     from datasets import Dataset
     from peft import LoraConfig, get_peft_model
     from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainingArguments
+    from transformers.trainer_utils import get_last_checkpoint
 
     random.seed(args.seed)
     pairs = load_pairs(args.data)
@@ -177,7 +178,11 @@ def main() -> None:
             warmup_ratio=0.03,
             logging_steps=25,
             eval_strategy="epoch",
-            save_strategy="no",
+            # Crash resilience: a multi-hour run must not lose everything to a
+            # transient CUDA error — keep the newest checkpoint only.
+            save_strategy="steps",
+            save_steps=100,
+            save_total_limit=1,
             bf16=torch.cuda.is_available(),
             gradient_checkpointing=True,
             gradient_checkpointing_kwargs={"use_reentrant": False},
@@ -188,7 +193,10 @@ def main() -> None:
         eval_dataset=eval_ds,
         data_collator=lambda batch: collate(batch, tokenizer.pad_token_id),
     )
-    trainer.train()
+    last_ckpt = get_last_checkpoint(str(Path(args.out) / "checkpoints"))
+    if last_ckpt:
+        logger.info("resuming from %s", last_ckpt)
+    trainer.train(resume_from_checkpoint=last_ckpt)
     metrics = trainer.evaluate()
     logger.info("eval metrics: %s", {k: round(v, 4) for k, v in metrics.items() if isinstance(v, (int, float))})
 
