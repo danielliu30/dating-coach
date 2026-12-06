@@ -262,14 +262,15 @@ The response is synchronous and the service stores nothing.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `ML_BACKEND` | `llm` | `llm`, `trained` or `heuristic`. |
+| `ML_BACKEND` | `llm` | `llm`, `trained`, `judge`, `judge+head` or `heuristic`. |
 | `LLM_PROVIDER` | `openai` | `openai` (also any OpenAI-compatible gateway: Azure, Ollama, vLLM) or `anthropic`. |
 | `LLM_API_KEY` | – | If unset, the service logs a warning and falls back to the heuristic scorer on both tracks. |
 | `LLM_MODEL` | `gpt-4o-mini` / `claude-3-5-haiku-latest` | Per provider. |
 | `LLM_BASE_URL` | provider default | Point at a self-hosted gateway. |
 | `LLM_TIMEOUT_SECONDS` | `45` | |
 | `LLM_MAX_OUTPUT_TOKENS` | `8192` | Cap on the conversation scorer's output token budget, which grows with the number of segments. Keep it at or below the model's output limit. Must be at least 1. |
-| `ML_MODEL_DIR` | `artifacts/segment-scorer` | Checkpoint used when `ML_BACKEND=trained`. |
+| `ML_MODEL_DIR` | `artifacts/segment-scorer` | Checkpoint used when `ML_BACKEND=trained`, and the head when `judge+head`. |
+| `ML_JUDGE_MODEL_DIR` | `artifacts/judge` | LoRA adapter used when `ML_BACKEND=judge` or `judge+head`. |
 | `ML_SEGMENT_SIZE` | `4` | Messages per segment. |
 
 ## Backends
@@ -307,6 +308,16 @@ a warning). There is no trained transcription backend.
   `sent_at` latency/count features when timestamps exist (see
   [`training/data_schema.md`](training/data_schema.md#model-input)). Retrain
   pre-`[meta]` checkpoints before serving timestamped inputs.
+- **`judge.py`** — a local LoRA adapter (see *Generative judge* below) that
+  authors the whole contract: segments, comments, summary, strengths,
+  improvements, reflection questions, patterns, probes and goal scores, at
+  boundaries the scorer injects. Output is validated by the same
+  `parse_contract` the LLM path uses; bad JSON, wrong or missing boundaries
+  and agency-violating prose all degrade to the heuristic scorer. peft/torch
+  load lazily; a missing adapter dir is a loud misconfiguration.
+- **`hybrid.py`** (`ML_BACKEND=judge+head`) — the judge writes the analysis,
+  the `trained` regression head overrides every `engagement_score` on
+  identical windows. Each model does the half it measures best at.
 
 ## Training your own model
 
@@ -409,11 +420,39 @@ contains per-segment scores and buckets, without transcripts by default.
 `--include-eval-text` adds the text; keep those files private (the default
 `artifacts/` directory is gitignored).
 
-For a generative model that also writes the `comment`/`summary` text, LoRA
-fine-tune a small instruct model on `(transcript → the exact JSON the prompt
-backend returns)` pairs — add `peft` from `requirements-train.txt`, and have
-`TrainedScorer.analyze` parse the generated JSON with the same
-`LLMScorer._parse` logic.
+#### Generative judge
+
+A local generative model can author the whole analysis, not just the scores.
+The fully-local pipeline (no API key anywhere):
+
+```bash
+python -m scripts.gen_synthetic --engine scripted --count 1500 --out data/synthetic.jsonl
+python -m scripts.label_segments --in data/synthetic.jsonl --out data/synthetic_labeled.jsonl
+python -m scripts.gen_judge_dataset --in data/synthetic.jsonl --out data/judge_train.jsonl
+python -m scripts.train_judge --data data/judge_train.jsonl --out artifacts/judge \
+    --base-model Qwen/Qwen2.5-3B-Instruct --qlora
+python -m scripts.eval_judge --model-dir artifacts/judge --data data/eval_holdout.jsonl
+```
+
+- `gen_synthetic` authors transcripts in code (`--engine scripted`: move banks
+  keyed by persona style × outcome arc) or via an OpenAI-compatible endpoint
+  (`--engine llm`, e.g. a local Ollama through `LLM_BASE_URL`); reruns skip
+  existing `conversation_id`s.
+- `label_segments` emits per-segment `segments[]` labels through the exact
+  serving machinery; existing human labels are never overwritten.
+- `gen_judge_dataset` runs `HeuristicScorer` over each conversation and writes
+  `(boundary-injected transcript → contract JSON)` pairs.
+- `train_judge` LoRA fine-tunes an instruct model with loss masked to the JSON
+  tokens; `--qlora` loads the base in 4-bit NF4 (bitsandbytes) for
+  tight-VRAM cards.
+- `eval_judge` reports valid-JSON rate, exact-boundary rate and MAE against
+  human labels, and can dump every raw completion (`--out`).
+
+Serve it with `ML_BACKEND=judge ML_JUDGE_MODEL_DIR=artifacts/judge`, or
+`ML_BACKEND=judge+head` to let the regression head own the scores while the
+adapter writes the analysis. Judge output is validated by the shared
+`parse_contract` — the same boundaries/shape/agency invariants as the LLM
+path — and degrades to the heuristic scorer on any failure.
 
 ### 4. Compare scores against the LLM
 
