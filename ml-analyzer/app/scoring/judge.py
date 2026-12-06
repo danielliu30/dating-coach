@@ -4,9 +4,11 @@
 JSON ``LLMScorer`` validates — this scorer serves the resulting adapter
 directly. It computes ``chunk()`` boundaries itself, hands them to the model
 exactly like the serving prompt did during training, and validates the output
-through the shared ``parse_contract``: unknown or missing boundaries, bad
+through the shared ``parse_contract``: missing or non-contiguous coverage, bad
 JSON, or agency-violating prose all degrade to the heuristic scorer, the same
-as the remote LLM path. Set ``ML_BACKEND=judge`` and
+as the remote LLM path. A contiguous repartition of the same span is accepted
+(the analysis remains complete); the eval tooling still scores boundary
+discipline strictly. Set ``ML_BACKEND=judge`` and
 ``ML_JUDGE_MODEL_DIR=<adapter dir>``.
 """
 
@@ -74,6 +76,7 @@ class JudgeScorer(Scorer):
             )
         # Imported here so heuristic deployments stay torch-free.
         try:
+            import torch  # noqa: PLC0415
             from peft import AutoPeftModelForCausalLM  # noqa: PLC0415
             from transformers import AutoTokenizer  # noqa: PLC0415
         except ImportError as exc:  # pragma: no cover - depends on the image build
@@ -83,7 +86,12 @@ class JudgeScorer(Scorer):
             ) from exc
 
         self._tokenizer = AutoTokenizer.from_pretrained(str(self.model_dir))
-        self._model = AutoPeftModelForCausalLM.from_pretrained(str(self.model_dir), device_map="auto")
+        # bf16 on GPU: the default fp32 doubles the base model's footprint,
+        # which pushed a 3B judge past VRAM into an offload crash.
+        dtype = torch.bfloat16 if torch.cuda.is_available() else torch.float32
+        self._model = AutoPeftModelForCausalLM.from_pretrained(
+            str(self.model_dir), device_map="auto", torch_dtype=dtype
+        )
         self._model.eval()
 
     def _prompt(self, request: AnalyzeRequest, boundaries: List[tuple[int, int]]) -> str:
@@ -126,6 +134,7 @@ class JudgeScorer(Scorer):
                 match_name=request.match_name,
                 focus_areas=request.focus_areas,
                 prior_state=request.prior_state,
+                require_exact_boundaries=False,
             )
         except Exception:  # noqa: BLE001 - degrade instead of failing the job
             logger.exception("judge scoring failed, falling back to heuristic scorer")
