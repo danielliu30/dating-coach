@@ -76,6 +76,7 @@ class JudgeScorer(Scorer):
             )
         # Imported here so heuristic deployments stay torch-free.
         try:
+            import torch  # noqa: PLC0415
             from peft import AutoPeftModelForCausalLM  # noqa: PLC0415
             from transformers import AutoTokenizer  # noqa: PLC0415
         except ImportError as exc:  # pragma: no cover - depends on the image build
@@ -85,7 +86,12 @@ class JudgeScorer(Scorer):
             ) from exc
 
         self._tokenizer = AutoTokenizer.from_pretrained(str(self.model_dir))
-        self._model = AutoPeftModelForCausalLM.from_pretrained(str(self.model_dir), device_map="auto")
+        # bf16 on GPU: the default fp32 doubles the base model's footprint,
+        # which pushed a 3B judge past VRAM into an offload crash.
+        dtype = torch.bfloat16 if torch.cuda.is_available() else torch.float32
+        self._model = AutoPeftModelForCausalLM.from_pretrained(
+            str(self.model_dir), device_map="auto", torch_dtype=dtype
+        )
         self._model.eval()
 
     def _prompt(self, request: AnalyzeRequest, boundaries: List[tuple[int, int]]) -> str:
