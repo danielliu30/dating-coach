@@ -21,6 +21,7 @@ ml-analyzer/data/*
 !ml-analyzer/data/personas.jsonl
 !ml-analyzer/data/eval_holdout_rubric.jsonl
 !ml-analyzer/data/eval_extended_rubric.jsonl
+!ml-analyzer/data/judge_gold_v1.jsonl
 
 # Editors / OS
 .DS_Store
