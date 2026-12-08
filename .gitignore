@@ -19,6 +19,8 @@ ml-analyzer/data/*
 !ml-analyzer/data/eval_holdout.jsonl
 !ml-analyzer/data/eval_extended.jsonl
 !ml-analyzer/data/personas.jsonl
+!ml-analyzer/data/eval_holdout_rubric.jsonl
+!ml-analyzer/data/eval_extended_rubric.jsonl
 
 # Editors / OS
 .DS_Store
