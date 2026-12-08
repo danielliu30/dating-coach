@@ -22,6 +22,7 @@ import json
 import logging
 import math
 import random
+import time
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -54,6 +55,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-length", type=int, default=2048)
     parser.add_argument("--eval-fraction", type=float, default=0.05)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--step-throttle", type=float, default=0.0,
+                        help="seconds to sleep after each optimizer step — bounds GPU duty "
+                             "cycle; slower but leaves headroom and avoids sustained max load")
+    parser.add_argument("--cpu-threads", type=int, default=0,
+                        help="cap torch CPU threads (0 = library default); bounds host CPU use")
     return parser.parse_args()
 
 
@@ -87,6 +93,21 @@ def build_features(pairs, tokenizer, max_length):
     return features
 
 
+def _step_throttle(seconds: float):
+    """TrainerCallback that sleeps after each optimizer step to bound GPU
+    duty cycle: sustained 100% utilization leaves the card no scheduler slack
+    for the desktop and precedes the transient CUDA crashes we've seen; a
+    short idle gap per step trades wall time for stability."""
+    from transformers import TrainerCallback
+
+    class _Throttle(TrainerCallback):
+        def on_step_end(self, args, state, control, **kwargs):
+            if seconds > 0:
+                time.sleep(seconds)
+
+    return _Throttle()
+
+
 def collate(batch, pad_id):
     width = max(len(b["input_ids"]) for b in batch)
     input_ids, labels, attention = [], [], []
@@ -111,7 +132,11 @@ def main() -> None:
     import torch
     from datasets import Dataset
     from peft import LoraConfig, get_peft_model
+
+    if args.cpu_threads > 0:
+        torch.set_num_threads(args.cpu_threads)
     from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainingArguments
+    from transformers.trainer_utils import get_last_checkpoint
 
     random.seed(args.seed)
     pairs = load_pairs(args.data)
@@ -177,7 +202,11 @@ def main() -> None:
             warmup_ratio=0.03,
             logging_steps=25,
             eval_strategy="epoch",
-            save_strategy="no",
+            # Crash resilience: a multi-hour run must not lose everything to a
+            # transient CUDA error — keep the newest checkpoint only.
+            save_strategy="steps",
+            save_steps=100,
+            save_total_limit=1,
             bf16=torch.cuda.is_available(),
             gradient_checkpointing=True,
             gradient_checkpointing_kwargs={"use_reentrant": False},
@@ -187,8 +216,12 @@ def main() -> None:
         train_dataset=train_ds,
         eval_dataset=eval_ds,
         data_collator=lambda batch: collate(batch, tokenizer.pad_token_id),
+        callbacks=[_step_throttle(args.step_throttle)],
     )
-    trainer.train()
+    last_ckpt = get_last_checkpoint(str(Path(args.out) / "checkpoints"))
+    if last_ckpt:
+        logger.info("resuming from %s", last_ckpt)
+    trainer.train(resume_from_checkpoint=last_ckpt)
     metrics = trainer.evaluate()
     logger.info("eval metrics: %s", {k: round(v, 4) for k, v in metrics.items() if isinstance(v, (int, float))})
 
