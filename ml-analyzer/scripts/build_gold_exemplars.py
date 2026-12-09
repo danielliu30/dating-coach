@@ -348,6 +348,243 @@ GOLD = {
             "goal_scores": [],
         },
     },
+    "llm-00001": {
+        "segments": {
+            0: (0.2, "Three openers in a row before the first reply — the podcast ask finally landed (\"I love podcasts too\"), the dog-walk and the art-exhibit lines went unanswered."),
+            1: (0.6, "Steady mutual exchange: the street-photography share drew \"We could swap tips sometime,\" and the hobbies question got a real answer plus one back."),
+            2: (0.85, "The plants pivot hit — Message 11's \"Maybe we can plant something together?\" drew \"That'd be great! We could make it a date.\""),
+            3: (0.6, "\"Just take it slow, okay?\" drew genuine agreement (\"It's all about enjoying the journey\"); the coffee follow-up got a clean yes."),
+        },
+        "overall": {
+            "engagement_score": 0.56,
+            "summary": "A slow-opening conversation that found its footing through shared interests — three unanswered openers, then steadily warming once photography and plants gave them something to grab.",
+            "strengths": [
+                "Message 11 turned a small shared interest into a concrete possibility (\"plant something together\") and they leaned into it.",
+            ],
+            "improvements": [
+                "The first window sent three different openers before any reply — what did each new topic add that waiting wouldn't have?",
+            ],
+            "reflection_questions": [
+                "When they finally replied, it was to the podcast ask — the first specific question. What does that tell you about which of your messages were answerable?",
+            ],
+            "patterns": [
+                "Compliments appear as conversation fuel (\"Your smile in that pic\", \"great profile pic\") — they drew thanks but not threads.",
+            ],
+            "probes": [
+                {"kind": "pattern-probe", "text": "Which of your three opening messages would you have sent if you could only pick one?", "anchor_positions": [0, 1, 2]},
+            ],
+            "goal_scores": [],
+        },
+    },
+    "llm-00048": {
+        "segments": {
+            0: (0.57, "The trail ask went unanswered but the weekend question opened the exchange — \"I went to a concert. How about you?\" — and the hiking follow-up drew a real recommendation."),
+            1: (0.6, "Easy volley: rock climbing and hobbies both drew real answers with questions back."),
+            2: (0.6, "Reading talk stayed mutual — sci-fi favorites, offer of recommendations."),
+            3: (0.6, "The weekend question got an honest \"Not much, just relaxing\" and the coffee-shop invite drew \"Sure, sounds good.\""),
+            4: (0.6, "The second coffee ask was redundant but harmless — \"Sounds good. Let's do it!\""),
+        },
+        "overall": {
+            "engagement_score": 0.6,
+            "summary": "Even, unremarkable, mutual — every question got an answer and every answer came with a question back. The coffee yes arrived without much behind it.",
+            "strengths": [
+                "Message 4 opened a real exchange (\"I went to a concert. How about you?\") — the first message that invited them to share rather than answer.",
+            ],
+            "improvements": [
+                "The plan settled on \"I'll text you the details later\" with no day or time named — what does a specific ask protect against that a vague one invites?",
+                "Most of the middle windows were category exchanges (hiking, games, books) — what could one of those slots have revealed about them specifically?",
+            ],
+            "reflection_questions": [
+                "Did this feel like getting to know someone, or like two profiles politely intersecting?",
+            ],
+            "patterns": [
+                "Topic-hopping without depth: each subject lasted one exchange before the next category question.",
+            ],
+            "probes": [
+                {"kind": "want-check", "text": "The coffee invite worked — but what do you actually know about them that makes you want to go?", "anchor_positions": [15, 16]},
+            ],
+            "goal_scores": [],
+        },
+    },
+    "llm-00102": {
+        "segments": {
+            0: (0.6, "The low-key re-opener worked — \"still here. How've you been?\" — and the game mention drew a question back."),
+            1: (0.6, "Game talk stayed two-sided: VR and Valheim both drew real questions."),
+            2: (0.6, "\"Still rough. Trying to balance\" got the honest reception it deserved — \"Been there.\" — followed by a question back."),
+            3: (0.72, "The match made the forward move here (\"You up for a video call later?\") — your low-key steadiness left room for it."),
+            4: (0.72, "The time ask landed exactly (\"Sure, 8 works\") — concrete got concrete."),
+            5: (0.6, "The day-of check-in drew \"Yeah, still good\" — confirmed and brief."),
+        },
+        "overall": {
+            "engagement_score": 0.66,
+            "summary": "Unspectacular and real: nothing you sent dazzled, nothing fell flat, and when the moment came the match carried the escalation themselves.",
+            "strengths": [
+                "Message 17 named a specific time when they floated the call — \"Maybe around 8?\" turned a maybe into a plan.",
+                "Throughout: you answered at their energy level rather than over it, and the exchange never once stalled.",
+            ],
+            "improvements": [
+                "Several answers gave them little to work with (\"A few times. Got busy\", \"Still rough. Trying to balance\") — what would one honest detail have added in any of those spots?",
+            ],
+            "reflection_questions": [
+                "The video-call offer came from them — did you notice the opening before they took it, or were you waiting for it?",
+            ],
+            "patterns": [
+                "Short factual answers to their questions — the match asked follow-ups to get detail you didn't offer.",
+            ],
+            "probes": [
+                {"kind": "feeling-surface", "text": "Did this conversation feel like interest building, or like scheduling?", "anchor_positions": []},
+            ],
+            "goal_scores": [],
+        },
+    },
+    "llm-00154": {
+        "segments": {
+            0: (0.2, "Three messages before the first reply — only the weekend hike thought landed (\"Yeah, views are the best! Sounds fun\")."),
+            1: (0.6, "Once engaged it stayed real: the spot ask drew Red Rock Canyon, the tips ask drew actual advice."),
+            2: (0.72, "Message 9 is the turn: they said \"I'll be there around 10 AM\" — the invite you never quite made got accepted anyway."),
+        },
+        "overall": {
+            "engagement_score": 0.51,
+            "summary": "Three unanswered openers, then a functional plan: once they engaged, everything you asked got a real answer — including a hike you suggested but never formally proposed.",
+            "strengths": [
+                "Message 5's ask for a specific recommendation (\"Any ideas for good spots nearby?\") gave them an easy way to invest — they picked the trail themselves.",
+            ],
+            "improvements": [
+                "The hike happened almost by accident — you suggested, they proposed attending. What would asking directly have clarified (or risked) that drifting into it didn't?",
+            ],
+            "reflection_questions": [
+                "Did it feel like you planned this hike, or like it formed around you?",
+            ],
+            "patterns": [
+                "Question-spray openings: three messages, three questions, before a reply.",
+            ],
+            "probes": [
+                {"kind": "pattern-probe", "text": "Two of your first three messages went unanswered — what made the third one work?", "anchor_positions": [0, 1, 2]},
+            ],
+            "goal_scores": [],
+        },
+    },
+    "llm-00227": {
+        "segments": {
+            0: (0.53, "The self-disclosure opener (\"I always cancel plans\") got an honest contrast reply — \"I usually stick to what I planned\" — real but coolly received."),
+            1: (0.72, "The pivot worked: their hiking mention turned into \"Maybe we could go sometime?\" — the match made the invite."),
+            2: (0.6, "Closes stayed warm — \"Me too. Let's do this!\" — though nothing got scheduled."),
+            3: (0.5, "Message 14 is the last word; no reply yet recorded."),
+        },
+        "overall": {
+            "engagement_score": 0.6,
+            "summary": "An odd opener — announcing you cancel plans — that the conversation recovered from quickly; the match then made both the invite and the energy.",
+            "strengths": [
+                "Message 8's simple \"That sounds good. I'd like that\" accepted their invite cleanly — no hedging, no over-selling.",
+            ],
+            "improvements": [
+                "Leading with \"I always cancel plans\" told them you're a flake risk before they'd invested anything — what did opening with that cost or buy?",
+                "\"I'll message you when I have some time\" left the plan entirely in their hands — what could you have offered that still lets them lead?",
+            ],
+            "reflection_questions": [
+                "They invited you and promised to message \"when I have some time\" — does waiting feel like patience or like something you've seen before?",
+            ],
+            "patterns": [
+                "Flexibility framed as a trait: keeping options open recurs twice in the first window.",
+            ],
+            "probes": [
+                {"kind": "want-check", "text": "You told them you cancel plans to stay flexible — is that the impression you wanted them to plan around?", "anchor_positions": [0, 1]},
+            ],
+            "goal_scores": [],
+        },
+    },
+    "llm-00287": {
+        "segments": {
+            0: (0.92, "Nearly perfect opening: your genre answer drew shared taste plus a shared-activity question, and the hiking invite got \"That works for me. Where are we meeting?\""),
+            1: (0.92, "Logistics at their best: your trailhead-and-time proposal drew a coffee counter-offer, and your counter-counter drew \"Great plan. See you then!\""),
+            2: (0.8, "The number-swap ask landed naturally — \"Yeah, let's do that. Swap numbers now?\" — escalation earned, not forced."),
+            3: (0.6, "Clean close: \"Perfect, thanks!\" — done."),
+        },
+        "overall": {
+            "engagement_score": 0.83,
+            "summary": "The tightest conversation in the set: you proposed, they countered, you confirmed — hike, coffee, numbers, all in fifteen messages with zero filler and zero anxiety.",
+            "strengths": [
+                "Message 6 named a specific place and time (\"trailhead at Maplewood Park at 9 AM\") — concrete invites get concrete answers.",
+                "Message 8 accepted their coffee counter and named the spot — each message closed something instead of opening something new.",
+            ],
+            "improvements": [
+                "Almost nothing — the only thin spot is that \"Awesome. Let's exchange numbers\" could have carried its own reason (coordination) rather than sitting on momentum.",
+            ],
+            "reflection_questions": [
+                "How much of the ease here was your doing, how much was theirs — and does the difference matter to you?",
+            ],
+            "patterns": [
+                "Every ask was specific and every answer closed it — no loose threads anywhere.",
+            ],
+            "probes": [
+                {"kind": "feeling-surface", "text": "Did you enjoy this, or were you executing it?", "anchor_positions": []},
+            ],
+            "goal_scores": [],
+        },
+    },
+    "llm-00335": {
+        "segments": {
+            0: (0.28, "Three openers; only the painting share landed — \"The painting looks great\" — while the recipe question went unanswered."),
+            1: (0.28, "The trails question went silent; the live-music pivot drew the jazz-festival reply — but Message 8's lunch-day invitation to it went unanswered while they answered the gallery instead."),
+            2: (0.4, "Two running invitations collided: the exhibit ask got the yes (\"Sure, I'd like that\") while the artist-share and weekend-greeting went unanswered — then the coffee ask drew \"Can we set a date?\""),
+            3: (0.6, "Friday got named and accepted (\"Can't wait. See you then\") — the one plan that finally stuck."),
+            4: (0.4, "Confirmation rounds now drawing minimum replies — \"Sure thing,\" \"See you then\" — their energy thinning as your check-ins continued."),
+            5: (0.2, "\"Friday at 11?\" drew \"Sounds good\" after an unanswered message — the third confirmation pass, received politely."),
+        },
+        "overall": {
+            "engagement_score": 0.38,
+            "summary": "You ran two invitations at once and only one survived — the jazz-festival day went silently unchosen while the coffee got made. Then Friday was confirmed four separate times.",
+            "strengths": [
+                "Message 14 finally named a concrete day (\"Let's aim for this Friday\") after several floating invites — it got the first definite yes.",
+            ],
+            "improvements": [
+                "The jazz-festival invite and the gallery invite ran in parallel — when they answered the second, the first quietly died; what would finishing one thread before opening the next have kept alive?",
+                "Friday was confirmed at Messages 14, 16, 18, 21, and 22 — what was the fourth confirmation asking for that the first three didn't get?",
+            ],
+            "reflection_questions": [
+                "Did you notice the jazz festival never got answered — and did pushing past it feel like flexibility or like relief?",
+            ],
+            "patterns": [
+                "Re-confirmation loop: the same plan re-asked five times, each answer shorter than the last.",
+                "Enthusiasm stays at maximum (\"Awesome!\", \"Can't wait!\") regardless of what the replies are doing.",
+            ],
+            "probes": [
+                {"kind": "pattern-probe", "text": "Five confirmations of the same plan — what were you checking for by the last one?", "anchor_positions": [14, 16, 18, 21, 22]},
+            ],
+            "goal_scores": [],
+        },
+    },
+    "llm-00391": {
+        "segments": {
+            0: (0.57, "The emoji opener drew silence, but the hobbies question landed (\"camera full of nature pics\") and the hike question got Tahoe plus a question back."),
+            1: (0.3, "The Yosemite share went unanswered; the pizza pivot drew an honest deflection (\"I'm more of a burger kind of guy\")."),
+            2: (0.53, "The weekend ask hit their real constraint (\"stuck with work\"); the tag-along follow-up drew a conditional \"Sure, if you're up for a hike.\""),
+            3: (0.5, "Friday got a mild yes (\"Okay, sounds good\") — acceptance without enthusiasm."),
+            4: (0.27, "The confirm-check drew \"Yeah, I did\" — and the goodbye line went unanswered."),
+            5: (0.0, "\"Any updates on the hike this Friday?\" — asked again, answered by silence this time."),
+        },
+        "overall": {
+            "engagement_score": 0.36,
+            "summary": "Warm start, cool finish: they engaged early (Tahoe, shared hikes), went guarded through the middle, and by the end were answering confirmations with monosyllables.",
+            "strengths": [
+                "Message 4's specific question (\"What's your favorite hike so far?\") drew their most invested reply — a real favorite plus a question back.",
+            ],
+            "improvements": [
+                "Messages 20-23 checked on Friday three ways (\"did you get the message\", \"any updates\") after the yes already existed — what was the extra checking protecting against?",
+                "The wink emoji after \"if you're free\" softened an ask that was already tentative — what would asking plainly have risked?",
+            ],
+            "reflection_questions": [
+                "Their replies stayed warm when you asked about them and went flat when you checked on the plan — which felt worse, and why?",
+            ],
+            "patterns": [
+                "Apology-adjacent hedging around asks (\"Aww, bummer\", \"I mean, if you're free 😜\") — the asks shrink as the checking grows.",
+            ],
+            "probes": [
+                {"kind": "pattern-probe", "text": "What were the last three check-ins looking for that \"Okay, sounds good\" hadn't already given you?", "anchor_positions": [19, 21, 22]},
+            ],
+            "goal_scores": [],
+        },
+    },
     "syn-00884": {
         "segments": {
             0: (0.21, "Four rapid-fire questions; the hiking one landed (\"I love hiking!\"), the other three went unanswered."),
