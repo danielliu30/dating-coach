@@ -45,6 +45,8 @@ type Config struct {
 	APIRateWindow      time.Duration
 	AnalysisRateLimit  int
 	AnalysisRateWindow time.Duration
+	ProbeRateLimit     int
+	ProbeRateWindow    time.Duration
 	TrustedProxyHops   int
 	TrustedProxyCIDRs  []netip.Prefix
 	LoginFailureLimit  int
@@ -187,6 +189,8 @@ func Load() (*Config, error) {
 		APIRateWindow:             envDuration("API_RATE_WINDOW", time.Minute),
 		AnalysisRateLimit:         envInt("ANALYSIS_RATE_LIMIT", 100),
 		AnalysisRateWindow:        envDuration("ANALYSIS_RATE_WINDOW", time.Hour),
+		ProbeRateLimit:            envInt("PROBE_RATE_LIMIT", 20),
+		ProbeRateWindow:           envDuration("PROBE_RATE_WINDOW", time.Hour),
 		TrustedProxyHops:          envInt("TRUSTED_PROXY_HOPS", 0),
 		LoginFailureLimit:         envInt("LOGIN_FAILURE_LIMIT", 10),
 		LoginFailureWindow:        envDuration("LOGIN_FAILURE_WINDOW", 15*time.Minute),
