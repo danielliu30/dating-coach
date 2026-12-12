@@ -67,7 +67,7 @@ func TestSimilarConversationsDisabledSkipsEmbed(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	w := NewWorker(nil, NewMLClient(srv.URL, time.Second), nil, RAGConfig{Enabled: false})
+	w := NewWorker(nil, NewMLClient(srv.URL, time.Second), nil, RAGConfig{Enabled: false}, nil)
 	got := w.similarConversations(context.Background(), db.Conversation{}, []db.Message{{Sender: "self", Body: "hi"}})
 	if got != nil {
 		t.Fatalf("got %+v, want nil", got)
@@ -140,7 +140,7 @@ func TestSimilarConversations(t *testing.T) {
 	defer srv.Close()
 
 	rag := RAGConfig{Enabled: true, TopK: 4, MaxDistance: 0.35, MaxDocChars: 12000, MaxContextChars: 8000}
-	w := NewWorker(q, NewMLClient(srv.URL, 5*time.Second), nil, rag)
+	w := NewWorker(q, NewMLClient(srv.URL, 5*time.Second), nil, rag, nil)
 	inflight := db.Conversation{ID: inflightID, UserID: userID}
 	messages := []db.Message{{Sender: "self", Body: "hi"}, {Sender: "match", Body: "hey"}}
 
@@ -176,7 +176,7 @@ func TestSimilarConversations(t *testing.T) {
 	t.Run("truncates context to MaxContextChars", func(t *testing.T) {
 		tight := NewWorker(q, NewMLClient(srv.URL, 5*time.Second), nil, RAGConfig{
 			Enabled: true, TopK: 4, MaxDistance: 0.35, MaxDocChars: 12000, MaxContextChars: 10,
-		})
+		}, nil)
 		got := tight.similarConversations(ctx, inflight, messages)
 		if len(got) != 1 || got[0].Content != "self: bake" {
 			t.Fatalf("got %+v, want content truncated to 10 chars", got)
@@ -242,7 +242,7 @@ func TestHandleCompletesWhenRetrievalFails(t *testing.T) {
 
 	w := NewWorker(q, NewMLClient(srv.URL, 5*time.Second), stubNotifier{}, RAGConfig{
 		Enabled: true, TopK: 4, MaxDistance: 0.35, MaxDocChars: 12000, MaxContextChars: 8000,
-	})
+	}, nil)
 	if err := w.Handle(ctx, job, true); err != nil {
 		t.Fatalf("Handle with dead /embed: %v", err)
 	}
@@ -305,7 +305,7 @@ func TestHandleInjectsRetrievedContext(t *testing.T) {
 
 	w := NewWorker(q, NewMLClient(srv.URL, 5*time.Second), stubNotifier{}, RAGConfig{
 		Enabled: true, TopK: 4, MaxDistance: 0.35, MaxDocChars: 12000, MaxContextChars: 8000,
-	})
+	}, nil)
 	if err := w.Handle(ctx, job, true); err != nil {
 		t.Fatalf("Handle: %v", err)
 	}
@@ -370,7 +370,7 @@ func TestIndexConversationDisabledWritesNothing(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	w := NewWorker(q, NewMLClient(srv.URL, time.Second), nil, RAGConfig{Enabled: false})
+	w := NewWorker(q, NewMLClient(srv.URL, time.Second), nil, RAGConfig{Enabled: false}, nil)
 	w.indexConversation(ctx, db.Conversation{ID: conversationID, UserID: userID},
 		[]db.Message{{Sender: "self", Body: "hi"}}, "went well")
 
@@ -405,7 +405,7 @@ func TestHandleIndexesConversation(t *testing.T) {
 
 	w := NewWorker(q, NewMLClient(srv.URL, 5*time.Second), stubNotifier{}, RAGConfig{
 		Enabled: true, TopK: 4, MaxDistance: 0.35, MaxDocChars: 12000, MaxContextChars: 8000,
-	})
+	}, nil)
 	if err := w.Handle(ctx, job, true); err != nil {
 		t.Fatalf("Handle: %v", err)
 	}
@@ -458,7 +458,7 @@ func TestHandleSucceedsWhenIndexingFails(t *testing.T) {
 
 	w := NewWorker(q, NewMLClient(srv.URL, 5*time.Second), stubNotifier{}, RAGConfig{
 		Enabled: true, TopK: 4, MaxDistance: 0.35, MaxDocChars: 12000, MaxContextChars: 8000,
-	})
+	}, nil)
 	if err := w.Handle(ctx, job, true); err != nil {
 		t.Fatalf("Handle with dead /embed: %v", err)
 	}
@@ -496,7 +496,7 @@ func TestIndexConversationIsIdempotent(t *testing.T) {
 
 	w := NewWorker(q, NewMLClient(srv.URL, 5*time.Second), nil, RAGConfig{
 		Enabled: true, TopK: 4, MaxDistance: 0.35, MaxDocChars: 12000, MaxContextChars: 8000,
-	})
+	}, nil)
 	conversation := db.Conversation{ID: conversationID, UserID: userID}
 	messages := []db.Message{{Sender: "self", Body: "hi"}}
 	w.indexConversation(ctx, conversation, messages, "first outcome")
