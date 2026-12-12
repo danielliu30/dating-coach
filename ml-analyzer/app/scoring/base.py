@@ -12,6 +12,7 @@ from ..schemas import (
     AnalyzeRequest,
     AnalyzeResponse,
     CoachReferral,
+    GoalScore,
     Message,
     ProfileEvidence,
     Rep,
@@ -280,3 +281,31 @@ def compute_referral(
             ),
         )
     return None
+
+
+_GOAL_TREND_EPSILON = 0.1
+
+
+def apply_goal_trends(
+    goal_scores: Sequence[GoalScore], prior_scores: Mapping[str, float]
+) -> None:
+    """Annotate each goal score with its previous value and computed trend -
+    the per-pillar arc a client working a focus area should be able to see.
+
+    Deterministic like ``compute_trajectory``: movement is score minus prior
+    within ``_GOAL_TREND_EPSILON``, never model output. Pillars without a prior
+    score keep the fields unset, so a first assessment looks unchanged.
+    """
+    if not prior_scores:
+        return
+    for goal_score in goal_scores:
+        prior = prior_scores.get(goal_score.goal)
+        if prior is None:
+            continue
+        goal_score.prior_score = prior
+        delta = goal_score.score - prior
+        goal_score.trend = (
+            "improving" if delta > _GOAL_TREND_EPSILON
+            else "declining" if delta < -_GOAL_TREND_EPSILON
+            else "stable"
+        )
