@@ -25,7 +25,7 @@ func crewTestUser(t *testing.T, q *Queries, pool *pgxpool.Pool, goals []string, 
 	t.Cleanup(func() { _, _ = pool.Exec(ctx, "DELETE FROM users WHERE id = $1", user.ID) })
 	if optIn || len(goals) > 0 {
 		if _, err := pool.Exec(ctx,
-			"UPDATE users SET crew_opt_in = $2, coaching_goals = $3 WHERE id = $1",
+			"UPDATE users SET crew_opt_in = $2, coaching_goals = COALESCE($3::text[], coaching_goals) WHERE id = $1",
 			user.ID, optIn, goals); err != nil {
 			t.Fatalf("set crew fields: %v", err)
 		}
