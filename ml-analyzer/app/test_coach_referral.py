@@ -74,7 +74,7 @@ class TestComputeReferral:
 
 class TestReferralEndToEnd:
     def test_recurring_open_pattern_produces_referral(self):
-        pattern = "You sent 4 messages in this conversation and none came back."
+        pattern = "You sent 4 messages and not one came back. That's a lot of talking into the void."
         request = _request(
             messages=[_msg(i, "self", f"message {i}") for i in range(3)],
             prior_state=CoachingState(open_patterns=[pattern]),
@@ -91,6 +91,6 @@ class TestReferralEndToEnd:
         assert compute_referral(result.overall.trajectory, None) is None
 
     def test_fingerprint_matching_drives_verdict(self):
-        detected = "You wrote about 4x as many words."
+        detected = "You wrote about 4x as many words — your side of this was the heavy one."
         trajectory = {detected: "recurring"} if pattern_fingerprint(detected) else {}
         assert trajectory

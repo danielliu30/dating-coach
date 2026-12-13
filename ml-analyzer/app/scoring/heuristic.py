@@ -198,26 +198,26 @@ def reciprocity_patterns(messages: Sequence[Message]) -> List[str]:
     patterns: List[str] = []
 
     if not theirs:
-        patterns.append(f"You sent {len(own)} messages in this conversation and none came back.")
+        patterns.append(f"You sent {len(own)} messages and not one came back. That's a lot of talking into the void.")
         return patterns
 
     count_ratio = len(own) / len(theirs)
     if count_ratio >= RECIPROCITY_RATIO:
         patterns.append(
-            f"You sent about {_times(count_ratio)} as many messages as they did in this conversation "
-            f"({len(own)} to {len(theirs)})."
+            f"You sent about {_times(count_ratio)} as many messages as they did ({len(own)} to {len(theirs)}) — "
+            "you were carrying this conversation."
         )
 
     own_words = sum(_word_count(m) for m in own)
     their_words = sum(_word_count(m) for m in theirs)
     if their_words and own_words / their_words >= RECIPROCITY_RATIO:
-        patterns.append(f"You wrote about {_times(own_words / their_words)} as many words as they did across the conversation.")
+        patterns.append(f"You wrote about {_times(own_words / their_words)} as many words as they did — your side of this was the heavy one.")
 
     own_questions = sum(_question_count(m) for m in own)
     their_questions = sum(_question_count(m) for m in theirs)
     if own_questions >= 2 and their_questions == 0:
         patterns.append(
-            f"The questions in this conversation were all yours ({own_questions} of them); none came back from their side."
+            f"Every question in here was yours ({own_questions} of them) — not one came back."
         )
 
     return patterns
@@ -277,8 +277,8 @@ def energy_trend_patterns(messages: Sequence[Message]) -> List[str]:
         else:
             continue
         patterns.append(
-            f"{subject} messages got {direction} over the conversation: about {max(1, round(before))} words each "
-            f"early on ({_span(early)}) against about {max(1, round(after))} in the last stretch ({_span(late)})."
+            f"{subject} messages got {direction} as the conversation went on: about {max(1, round(before))} words each "
+            f"early ({_span(early)}) versus about {max(1, round(after))} toward the end ({_span(late)})."
         )
     return patterns
 
@@ -360,12 +360,12 @@ def reinitiation_patterns(messages: Sequence[Message]) -> List[str]:
             continue
         if not theirs:
             return [
-                f"After each of the {total} long pauses in this conversation ({hours} hours or more), "
-                f"{subject} were the one who picked it back up ({_cite(mine)})."
+                f"After every long pause in here ({hours}+ hours; {total} of them), "
+                f"{subject} were the one who restarted it ({_cite(mine)})."
             ]
         return [
-            f"{subject.capitalize()} picked the conversation back up after {len(mine)} of its {total} long pauses "
-            f"({hours} hours or more; {_cite(mine)}); {other_subject} did {_times_word(len(theirs))} ({_cite(theirs)})."
+            f"{subject.capitalize()} restarted the conversation after {len(mine)} of its {total} long pauses "
+            f"({hours}+ hours; {_cite(mine)}); {other_subject} did {_times_word(len(theirs))} ({_cite(theirs)})."
         ]
     return []
 
@@ -411,7 +411,7 @@ def streak_patterns(messages: Sequence[Message]) -> List[str]:
     longest = max(own, key=len)
     comparison = f"they did that {_times_word(len(theirs))}" if theirs else "they never did"
     return [
-        f"You sent two or more messages in a row without a reply in between {len(own)} times "
+        f"You sent two or more messages back-to-back without a reply {len(own)} times "
         f"(starting at {_cite([run[0] for run in own])}); {comparison}. "
         f"The longest run was {len(longest)} messages ({_span(longest)})."
     ]
@@ -502,8 +502,8 @@ def topic_depth_patterns(messages: Sequence[Message]) -> List[str]:
     if len(small) >= SMALL_TALK_SHARE * len(own) and len(deep) <= max(1, len(own) // 10):
         went_deeper = f"{len(deep)} ({_cite(deep)})" if deep else "none"
         patterns.append(
-            f"Most of your messages stayed in small talk: {len(small)} of your {len(own)} were greetings, check-ins "
-            f"or a few words, and {went_deeper} went into what you think, feel or care about."
+            f"Most of your messages stayed surface-level: {len(small)} of your {len(own)} were greetings, "
+            f"check-ins or a few words, and {went_deeper} went into what you actually think, feel or care about."
         )
 
     if len(deep) >= MIN_DEPTH_COMPARED and len(small) >= MIN_DEPTH_COMPARED:
@@ -515,8 +515,8 @@ def topic_depth_patterns(messages: Sequence[Message]) -> List[str]:
         if deep_back >= GOOD_REPLY_WORDS and deep_back >= RECIPROCITY_RATIO * small_back:
             small_phrase = f"about {round(small_back)}" if round(small_back) else "next to nothing"
             patterns.append(
-                f"Your messages that went deeper ({_cite(deep)}) drew about {round(deep_back)} words back on average, "
-                f"against {small_phrase} for your small talk."
+                f"When you actually opened up ({_cite(deep)}), they wrote back about {round(deep_back)} words on average — "
+                f"versus {small_phrase} when you kept it light."
             )
     return patterns
 
@@ -627,7 +627,7 @@ def repeated_question_patterns(messages: Sequence[Message]) -> List[str]:
         for later, question, earlier in repeats[:MAX_REPEATS_CITED]
     )
     extra = f" ({len(repeats)} repeats in all)" if len(repeats) > MAX_REPEATS_CITED else ""
-    return [f"You asked close to the same question more than once{extra}: {shown}."]
+    return [f"You asked basically the same question more than once{extra}: {shown}."]
 
 
 def conversation_patterns(messages: Sequence[Message]) -> List[str]:
@@ -754,8 +754,8 @@ def _feedback_goal(reviews: Sequence[SelfMessageReview]) -> Optional[GoalScore]:
         goal="feedback",
         score=clamp(statistics.fmean(r.score for r in reviews)),
         comment=(
-            f"Judged by what came back: {counts['good_reply']} of your {len(reviews)} messages drew a detailed reply, "
-            f"{counts['reply']} a plain one, {counts['short_reply']} a short one and {counts['no_reply']} none."
+            f"Straight answer: {counts['good_reply']} of your {len(reviews)} messages got a real reply back, "
+            f"{counts['reply']} a plain one, {counts['short_reply']} a short one and {counts['no_reply']} nothing."
         ),
     )
 
@@ -768,11 +768,11 @@ def _agency_goal(messages: Sequence[Message]) -> Optional[GoalScore]:
     score = clamp(1.0 / ratio) if ratio > 1.0 else 1.0
     # Same threshold as ``reciprocity_patterns``, so the comment never contradicts a named pattern.
     if ratio >= RECIPROCITY_RATIO:
-        comment = "You are putting in more of this conversation than they are; is that a trade you want to keep making?"
+        comment = "You put in way more of this conversation than they did — is that a trade you actually want?"
     elif ratio * RECIPROCITY_RATIO <= 1.0:
-        comment = "They wrote more of this conversation than you did; your share of the effort was the smaller one."
+        comment = "They carried more of this conversation than you did — you barely showed up."
     else:
-        comment = "The effort in this conversation looks roughly even between you and them."
+        comment = "The effort here looks pretty even between you two."
     return GoalScore(goal="agency", score=score, comment=comment)
 
 
@@ -857,7 +857,7 @@ def _strengths(reviews: Sequence[SelfMessageReview]) -> List[str]:
     good = [r for r in reviews if r.outcome == "good_reply"]
     good.sort(key=lambda r: r.score, reverse=True)
     return [
-        f"{_label(r.message)} landed: it drew a detailed reply ({_excerpt(r.reply)})."  # type: ignore[arg-type]
+        f"{_label(r.message)} worked — they wrote back properly ({_excerpt(r.reply)})."  # type: ignore[arg-type]
         for r in good[:MAX_STRENGTHS]
     ]
 
@@ -1077,19 +1077,19 @@ def _outcome_counts(reviews: Sequence[SelfMessageReview]) -> Dict[Outcome, int]:
 def _comment(reviews: Sequence[SelfMessageReview]) -> str:
     """Describe a window from the recorded reply outcomes, so wording never contradicts the counts."""
     if not reviews:
-        return "No messages from you in this stretch; the match was carrying it."
+        return "None of these messages are yours, so there's nothing here for you to review yet."
     unanswered = [r for r in reviews if r.outcome == "no_reply"]
     short = [r for r in reviews if r.outcome == "short_reply"]
     counts = _outcome_counts(reviews)
     if counts["good_reply"] == len(reviews):
-        return "Your messages here drew substantive replies; this stretch worked."
+        return "Every message you sent here got a real reply back — this stretch worked."
     if unanswered:
-        return f"{_label(unanswered[0].message)} went unanswered here."
+        return f"{_label(unanswered[0].message)} went unanswered — you were talking and got nothing back."
     if short:
         return f"{_label(short[0].message)} only got a short reply ({_excerpt(short[0].reply)})."  # type: ignore[arg-type]
     if counts["good_reply"]:
-        return f"{counts['good_reply']} of your {len(reviews)} messages here drew a detailed reply; the rest got plain answers."
-    return "Your messages here got replies, but none of them detailed ones."
+        return f"{counts['good_reply']} of your {len(reviews)} messages here got a real reply; the rest got brushed off."
+    return "You got replies here, but none of them were real ones."
 
 
 def _summary(reviews: Sequence[SelfMessageReview], preferences: Optional[str]) -> str:
@@ -1099,16 +1099,16 @@ def _summary(reviews: Sequence[SelfMessageReview], preferences: Optional[str]) -
     counts = _outcome_counts(reviews)
     flat = counts["no_reply"] + counts["short_reply"]
     if counts["good_reply"] * 2 >= len(reviews) and counts["good_reply"] > flat:
-        verdict = f"Your messages are landing: {counts['good_reply']} of {len(reviews)} drew a detailed reply."
+        verdict = f"Honestly, this went well — {counts['good_reply']} of your {len(reviews)} messages got a real reply back."
     elif flat * 2 > len(reviews):
         verdict = (
-            f"Your messages are not getting traction: {counts['no_reply']} went unanswered and "
-            f"{counts['short_reply']} drew only a short reply."
+            f"This one was rough — {counts['no_reply']} of your messages got nothing back and "
+            f"{counts['short_reply']} got brushed off with a short reply."
         )
     else:
         verdict = (
-            f"Mixed results: {counts['good_reply']} of your {len(reviews)} messages drew a detailed reply, "
-            f"{counts['short_reply']} only a short one and {counts['no_reply']} none."
+            f"Mixed bag: {counts['good_reply']} of your {len(reviews)} messages got a real reply, "
+            f"{counts['short_reply']} got a short one and {counts['no_reply']} got nothing."
         )
     if preferences:
         verdict += f" You said you are looking for: {preferences.strip()[:200]} — check whether your messages reflect that."

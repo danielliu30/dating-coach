@@ -44,8 +44,8 @@ def test_energy_trend_names_their_replies_shrinking_with_both_stretches_cited() 
     patterns = energy_trend_patterns(_conversation(turns))
 
     assert patterns == [
-        "Their messages got shorter over the conversation: about 15 words each early on (Messages 1-15) "
-        "against about 2 in the last stretch (Messages 31-45)."
+        "Their messages got shorter as the conversation went on: about 15 words each early (Messages 1-15) "
+        "versus about 2 toward the end (Messages 31-45)."
     ]
     _assert_agency_safe(patterns)
 
@@ -55,8 +55,8 @@ def test_energy_trend_names_own_messages_growing_first() -> None:
     patterns = energy_trend_patterns(_conversation(turns))
 
     assert [p.split(":")[0] for p in patterns] == [
-        "Your messages got longer over the conversation",
-        "Their messages got longer over the conversation",
+        "Your messages got longer as the conversation went on",
+        "Their messages got longer as the conversation went on",
     ]
     _assert_agency_safe(patterns)
 
@@ -99,8 +99,8 @@ def test_reinitiation_names_customer_restarting_after_every_pause() -> None:
     patterns = reinitiation_patterns(messages)
 
     assert patterns == [
-        "After each of the 3 long pauses in this conversation (6 hours or more), "
-        "you were the one who picked it back up (Messages 5, 9 and 13)."
+        "After every long pause in here (6+ hours; 3 of them), "
+        "you were the one who restarted it (Messages 5, 9 and 13)."
     ]
     _assert_agency_safe(patterns)
 
@@ -109,15 +109,15 @@ def test_reinitiation_names_lopsided_split_and_the_match_restarting() -> None:
     lopsided = _timeline("smsmsmsmsmsmsmsmsm", gaps_after=[2, 4, 6, 8, 11])
     patterns = reinitiation_patterns(lopsided)
     assert patterns == [
-        "You picked the conversation back up after 4 of its 5 long pauses "
-        "(6 hours or more; Messages 3, 5, 7 and 9); they did once (Message 12)."
+        "You restarted the conversation after 4 of its 5 long pauses "
+        "(6+ hours; Messages 3, 5, 7 and 9); they did once (Message 12)."
     ]
     _assert_agency_safe(patterns)
 
     they_restart = _timeline("smsmsmsm", gaps_after=[1, 3, 5])
     assert reinitiation_patterns(they_restart) == [
-        "After each of the 3 long pauses in this conversation (6 hours or more), "
-        "they were the one who picked it back up (Messages 2, 4 and 6)."
+        "After every long pause in here (6+ hours; 3 of them), "
+        "they were the one who restarted it (Messages 2, 4 and 6)."
     ]
 
 
@@ -171,14 +171,14 @@ def test_streaks_name_repeated_double_and_triple_texting() -> None:
     patterns = streak_patterns(messages)
 
     assert patterns == [
-        "You sent two or more messages in a row without a reply in between 4 times "
+        "You sent two or more messages back-to-back without a reply 4 times "
         "(starting at Messages 3, 6, 13 and 44); they did that once. The longest run was 4 messages (Messages 13-16)."
     ]
     _assert_agency_safe(patterns)
 
     never = _by_sender("sssmssmssm")
     assert streak_patterns(never) == [
-        "You sent two or more messages in a row without a reply in between 3 times "
+        "You sent two or more messages back-to-back without a reply 3 times "
         "(starting at Messages 1, 5 and 8); they never did. The longest run was 3 messages (Messages 1-3)."
     ]
 
@@ -203,14 +203,14 @@ def test_topic_depth_names_a_conversation_that_stays_in_small_talk() -> None:
     patterns = topic_depth_patterns(_conversation(turns))
 
     assert patterns == [
-        "Most of your messages stayed in small talk: 11 of your 12 were greetings, check-ins or a few words, "
-        "and 1 (Message 15) went into what you think, feel or care about."
+        "Most of your messages stayed surface-level: 11 of your 12 were greetings, check-ins or a few words, "
+        "and 1 (Message 15) went into what you actually think, feel or care about."
     ]
     _assert_agency_safe(patterns)
 
     none_deep = [("self", "hey") if i % 2 == 0 else ("match", "hi") for i in range(24)]
     assert topic_depth_patterns(_conversation(none_deep))[0].endswith(
-        "and none went into what you think, feel or care about."
+        "and none went into what you actually think, feel or care about."
     )
 
 
@@ -224,8 +224,8 @@ def test_topic_depth_compares_replies_drawn_by_deeper_messages() -> None:
     patterns = topic_depth_patterns(_conversation(turns))
 
     assert patterns == [
-        "Your messages that went deeper (Messages 5, 11 and 17) drew about 18 words back on average, "
-        "against about 1 for your small talk."
+        "When you actually opened up (Messages 5, 11 and 17), they wrote back about 18 words on average — "
+        "versus about 1 when you kept it light."
     ]
     _assert_agency_safe(patterns)
 
@@ -234,8 +234,8 @@ def test_topic_depth_compares_replies_drawn_by_deeper_messages() -> None:
     for _ in range(5):
         unanswered += [("self", CHECK_IN), ("self", DEEP), ("match", DETAILED_REPLY)]
     assert topic_depth_patterns(_conversation(unanswered)) == [
-        "Your messages that went deeper (Messages 2, 5, 8, 11 and 14) drew about 18 words back on average, "
-        "against next to nothing for your small talk."
+        "When you actually opened up (Messages 2, 5, 8, 11 and 14), they wrote back about 18 words on average — "
+        "versus next to nothing when you kept it light."
     ]
 
 
@@ -249,7 +249,7 @@ def test_topic_depth_reads_contracted_disclosures_as_deeper() -> None:
     ):
         turns = [("self", "hey"), ("match", "hi")] * 9 + [("self", body), ("match", "oh nice")]
         assert topic_depth_patterns(_conversation(turns))[0].endswith(
-            "and 1 (Message 19) went into what you think, feel or care about."
+            "and 1 (Message 19) went into what you actually think, feel or care about."
         ), body
 
 
@@ -277,7 +277,7 @@ def test_repeated_questions_cite_the_repeat_and_the_original() -> None:
     patterns = repeated_question_patterns(_conversation(turns))
 
     assert patterns == [
-        "You asked close to the same question more than once: Message 25 ('So what do you do for work, anyway?') repeats Message 1; "
+        "You asked basically the same question more than once: Message 25 ('So what do you do for work, anyway?') repeats Message 1; "
         "Message 27 ('Wait, do you have siblings?') repeats Message 3."
     ]
     _assert_agency_safe(patterns)
@@ -289,7 +289,7 @@ def test_repeated_questions_cap_the_list_and_count_each_message_once() -> None:
     patterns = repeated_question_patterns(_conversation(turns))
 
     assert patterns == [
-        "You asked close to the same question more than once (5 repeats in all): "
+        "You asked basically the same question more than once (5 repeats in all): "
         "Message 2 ('Where did you grow up?') repeats Message 1; Message 3 ('Where did you grow up?') repeats Message 1; "
         "Message 4 ('Where did you grow up?') repeats Message 1."
     ]
@@ -317,7 +317,7 @@ def test_repeated_questions_read_questions_inside_brackets_and_after_check_ins()
         ("self", "How about you, do you want kids?"),
     ]
     assert repeated_question_patterns(_conversation(turns)) == [
-        "You asked close to the same question more than once: Message 3 ('Where did you grow up?') repeats Message 1; "
+        "You asked basically the same question more than once: Message 3 ('Where did you grow up?') repeats Message 1; "
         "Message 4 ('How about you, do you want kids?') repeats Message 2."
     ]
 
@@ -346,7 +346,7 @@ def test_repeated_questions_read_contracted_question_words_alike() -> None:
         ("self", "Wheres your hometown?"),
     ]
     assert repeated_question_patterns(_conversation(turns)) == [
-        "You asked close to the same question more than once: Message 2 ('Whats your favourite film?') repeats Message 1; "
+        "You asked basically the same question more than once: Message 2 ('Whats your favourite film?') repeats Message 1; "
         "Message 4 ('Wheres your hometown?') repeats Message 3."
     ]
 
