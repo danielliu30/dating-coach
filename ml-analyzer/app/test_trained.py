@@ -121,7 +121,7 @@ def test_fake_checkpoint_inference_is_clamped_and_loaded_once(tmp_path, monkeypa
     assert len(result.segments) == 3
     assert [segment.engagement_score for segment in result.segments] == [1.0, 0.0, 0.5]
     assert result.overall.engagement_score == 0.5
-    assert result.overall.summary.startswith("Your messages are not getting traction")
+    assert result.overall.summary.startswith("This one was rough")
     assert result.overall.strengths == []
     assert len(result.overall.improvements) == 1
     assert result.overall.improvements[0].startswith(

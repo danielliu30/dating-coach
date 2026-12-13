@@ -16,6 +16,8 @@ from typing import Optional
 REP_CATALOGUE = {
     "none came back":
         "Send at most one message, then wait for a reply before the next send; hold this for your next 3 sends.",
+    "not one came back":
+        "Send at most one message, then wait for a reply before the next send; hold this for your next 3 sends.",
     "as many words":
         "Keep each of your next 3 messages under 20 words.",
     "unanswered messages":
