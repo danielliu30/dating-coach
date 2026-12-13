@@ -13,7 +13,7 @@ func crewTestUser(t *testing.T, q *Queries, pool *pgxpool.Pool, goals []string, 
 	t.Helper()
 	ctx := context.Background()
 	email := uuid.NewString() + "@example.test"
-	user, err := q.CreateUser(ctx, CreateUserParams{
+	user, err := q.CreateVerifiedUser(ctx, CreateVerifiedUserParams{
 		Email:        email,
 		PasswordHash: "hash",
 		DisplayName:  "crew tester",
