@@ -1,0 +1,4 @@
+DROP TABLE IF EXISTS crew_reports;
+DROP TABLE IF EXISTS crew_matches;
+DROP TABLE IF EXISTS crew_members;
+DROP TABLE IF EXISTS crews;
