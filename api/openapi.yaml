@@ -964,6 +964,86 @@ paths:
                     items: { $ref: '#/components/schemas/ChatThread' }
         '403': { $ref: '#/components/responses/Error' }
 
+  /api/v1/crew/me:
+    get:
+      tags: [crew]
+      summary: The caller's crews and pending invites.
+      operationId: crewMe
+      responses:
+        '200':
+          description: Crew memberships and pending invites.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CrewMe' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /api/v1/crew/{crewID}/members:
+    get:
+      tags: [crew]
+      summary: Roster of a crew the caller belongs to.
+      operationId: crewMembers
+      parameters:
+        - $ref: '#/components/parameters/CrewID'
+      responses:
+        '200':
+          description: Members.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  members:
+                    type: array
+                    items: { $ref: '#/components/schemas/CrewMember' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/crew/invites/{crewID}/respond:
+    post:
+      tags: [crew]
+      summary: Accept or decline a pending crew invite.
+      operationId: respondCrewInvite
+      parameters:
+        - $ref: '#/components/parameters/CrewID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accept]
+              properties:
+                accept: { type: boolean }
+      responses:
+        '200':
+          description: Membership status after the answer.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [active, declined] }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /api/v1/crew/leave:
+    post:
+      tags: [crew]
+      summary: Leave the caller's current crew (or withdraw a pending invite).
+      operationId: leaveCrew
+      responses:
+        '200':
+          description: Left.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: left }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
   /api/v1/analysis/conversations:
     post:
       tags: [analysis]
@@ -1380,6 +1460,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    CrewID:
+      name: crewID
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
 
   responses:
     Error:
@@ -1720,6 +1805,47 @@ components:
             summary: { type: string }
             strengths: { type: array, items: { type: string } }
             improvements: { type: array, items: { type: string } }
+
+    CrewMember:
+      type: object
+      required: [user_id, display_name, coaching_goals, status]
+      properties:
+        user_id: { type: string, format: uuid }
+        display_name: { type: string }
+        coaching_goals:
+          type: array
+          items: { type: string }
+        status: { type: string, enum: [invited, active] }
+        joined_at: { type: string, format: date-time, nullable: true }
+
+    Crew:
+      type: object
+      required: [id, status, member_status, members]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [forming, active, paused, dissolved] }
+        member_status: { type: string, enum: [invited, active] }
+        members:
+          type: array
+          items: { $ref: '#/components/schemas/CrewMember' }
+
+    CrewInvite:
+      type: object
+      required: [id, invited_at]
+      properties:
+        id: { type: string, format: uuid }
+        invited_at: { type: string, format: date-time }
+
+    CrewMe:
+      type: object
+      required: [crews, pending_invites]
+      properties:
+        crews:
+          type: array
+          items: { $ref: '#/components/schemas/Crew' }
+        pending_invites:
+          type: array
+          items: { $ref: '#/components/schemas/CrewInvite' }
 
     ImageAnalysisSummary:
       type: object

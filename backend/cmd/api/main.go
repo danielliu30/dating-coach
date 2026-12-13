@@ -21,6 +21,7 @@ import (
 	"github.com/danielliu30/dating-coach/backend/internal/chat"
 	"github.com/danielliu30/dating-coach/backend/internal/coaching"
 	"github.com/danielliu30/dating-coach/backend/internal/config"
+	"github.com/danielliu30/dating-coach/backend/internal/crew"
 	"github.com/danielliu30/dating-coach/backend/internal/httpx"
 	"github.com/danielliu30/dating-coach/backend/internal/notify"
 	"github.com/danielliu30/dating-coach/backend/internal/payments"
@@ -136,6 +137,7 @@ func run() error {
 	analysisHandler.SetImages(ml)
 	analysisHandler.SetTranscriber(ml)
 	probeHandler := analysis.NewProbeHandler(ml)
+	crewHandler := crew.NewHandler(crew.NewService(pg.Queries))
 
 	router := newRouter(cfg, auth.Middleware(issuer, wsTickets, denylist), handlers{
 		auth:            authHandler,
@@ -143,6 +145,7 @@ func run() error {
 		chat:            chatHandler,
 		analysis:        analysisHandler,
 		probe:           probeHandler,
+		crew:            crewHandler,
 		payments:        provider,
 		userLimiter:     auth.NewKeyedRateLimiter(rdb, "ratelimit:user", cfg.APIRateLimit, cfg.APIRateWindow),
 		analysisLimiter: auth.NewKeyedRateLimiter(rdb, "ratelimit:analysis", cfg.AnalysisRateLimit, cfg.AnalysisRateWindow),
@@ -187,6 +190,7 @@ type handlers struct {
 	chat     *chat.Handler
 	analysis *analysis.Handler
 	probe    *analysis.ProbeHandler
+	crew     *crew.Handler
 	payments payments.Provider
 	// userLimiter throttles every private route per authenticated principal;
 	// analysisLimiter applies only to LLM-cost POSTs. Either may be nil in
@@ -257,6 +261,7 @@ func newRouter(cfg *config.Config, authenticate func(http.Handler) http.Handler,
 			})
 			private.Mount("/coaching", h.coaching.Routes())
 			private.Mount("/chat", h.chat.Routes())
+			private.Mount("/crew", h.crew.Routes())
 			analysisRoutes := h.analysis.Routes()
 			if h.analysisLimiter != nil {
 				analysisRoutes = onlyPOST(h.analysisLimiter.UserMiddleware, analysisRoutes)
