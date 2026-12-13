@@ -13,7 +13,7 @@ import (
 )
 
 const closeChatThread = `-- name: CloseChatThread :one
-UPDATE chat_threads SET status = 'closed' WHERE id = $1 RETURNING id, user_id, coach_id, session_id, status, created_at, last_message_at
+UPDATE chat_threads SET status = 'closed' WHERE id = $1 RETURNING id, user_id, coach_id, session_id, status, created_at, last_message_at, kind, crew_id
 `
 
 func (q *Queries) CloseChatThread(ctx context.Context, id uuid.UUID) (ChatThread, error) {
@@ -27,6 +27,8 @@ func (q *Queries) CloseChatThread(ctx context.Context, id uuid.UUID) (ChatThread
 		&i.Status,
 		&i.CreatedAt,
 		&i.LastMessageAt,
+		&i.Kind,
+		&i.CrewID,
 	)
 	return i, err
 }
@@ -66,7 +68,7 @@ func (q *Queries) CreateChatMessage(ctx context.Context, arg CreateChatMessagePa
 const createChatThread = `-- name: CreateChatThread :one
 INSERT INTO chat_threads (user_id, coach_id, session_id)
 VALUES ($1, $2, $3)
-RETURNING id, user_id, coach_id, session_id, status, created_at, last_message_at
+RETURNING id, user_id, coach_id, session_id, status, created_at, last_message_at, kind, crew_id
 `
 
 type CreateChatThreadParams struct {
@@ -86,12 +88,14 @@ func (q *Queries) CreateChatThread(ctx context.Context, arg CreateChatThreadPara
 		&i.Status,
 		&i.CreatedAt,
 		&i.LastMessageAt,
+		&i.Kind,
+		&i.CrewID,
 	)
 	return i, err
 }
 
 const getActiveThreadForPair = `-- name: GetActiveThreadForPair :one
-SELECT id, user_id, coach_id, session_id, status, created_at, last_message_at FROM chat_threads
+SELECT id, user_id, coach_id, session_id, status, created_at, last_message_at, kind, crew_id FROM chat_threads
 WHERE user_id = $1 AND coach_id = $2 AND status = 'active'
 ORDER BY last_message_at DESC
 LIMIT 1
@@ -113,12 +117,14 @@ func (q *Queries) GetActiveThreadForPair(ctx context.Context, arg GetActiveThrea
 		&i.Status,
 		&i.CreatedAt,
 		&i.LastMessageAt,
+		&i.Kind,
+		&i.CrewID,
 	)
 	return i, err
 }
 
 const getChatThread = `-- name: GetChatThread :one
-SELECT id, user_id, coach_id, session_id, status, created_at, last_message_at FROM chat_threads WHERE id = $1
+SELECT id, user_id, coach_id, session_id, status, created_at, last_message_at, kind, crew_id FROM chat_threads WHERE id = $1
 `
 
 func (q *Queries) GetChatThread(ctx context.Context, id uuid.UUID) (ChatThread, error) {
@@ -132,6 +138,8 @@ func (q *Queries) GetChatThread(ctx context.Context, id uuid.UUID) (ChatThread, 
 		&i.Status,
 		&i.CreatedAt,
 		&i.LastMessageAt,
+		&i.Kind,
+		&i.CrewID,
 	)
 	return i, err
 }
@@ -188,7 +196,7 @@ func (q *Queries) ListChatMessages(ctx context.Context, arg ListChatMessagesPara
 }
 
 const listThreadsForCoach = `-- name: ListThreadsForCoach :many
-SELECT t.id, t.user_id, t.coach_id, t.session_id, t.status, t.created_at, t.last_message_at, u.display_name AS counterpart_name
+SELECT t.id, t.user_id, t.coach_id, t.session_id, t.status, t.created_at, t.last_message_at, t.kind, t.crew_id, u.display_name AS counterpart_name
 FROM chat_threads t
 JOIN users u ON u.id = t.user_id
 WHERE t.coach_id = $1
@@ -209,6 +217,8 @@ type ListThreadsForCoachRow struct {
 	Status          string     `json:"status"`
 	CreatedAt       time.Time  `json:"created_at"`
 	LastMessageAt   time.Time  `json:"last_message_at"`
+	Kind            string     `json:"kind"`
+	CrewID          *uuid.UUID `json:"crew_id"`
 	CounterpartName string     `json:"counterpart_name"`
 }
 
@@ -229,6 +239,8 @@ func (q *Queries) ListThreadsForCoach(ctx context.Context, arg ListThreadsForCoa
 			&i.Status,
 			&i.CreatedAt,
 			&i.LastMessageAt,
+			&i.Kind,
+			&i.CrewID,
 			&i.CounterpartName,
 		); err != nil {
 			return nil, err
@@ -242,7 +254,7 @@ func (q *Queries) ListThreadsForCoach(ctx context.Context, arg ListThreadsForCoa
 }
 
 const listThreadsForUser = `-- name: ListThreadsForUser :many
-SELECT t.id, t.user_id, t.coach_id, t.session_id, t.status, t.created_at, t.last_message_at, u.display_name AS counterpart_name
+SELECT t.id, t.user_id, t.coach_id, t.session_id, t.status, t.created_at, t.last_message_at, t.kind, t.crew_id, u.display_name AS counterpart_name
 FROM chat_threads t
 JOIN users u ON u.id = t.coach_id
 WHERE t.user_id = $1
@@ -257,6 +269,8 @@ type ListThreadsForUserRow struct {
 	Status          string     `json:"status"`
 	CreatedAt       time.Time  `json:"created_at"`
 	LastMessageAt   time.Time  `json:"last_message_at"`
+	Kind            string     `json:"kind"`
+	CrewID          *uuid.UUID `json:"crew_id"`
 	CounterpartName string     `json:"counterpart_name"`
 }
 
@@ -277,6 +291,8 @@ func (q *Queries) ListThreadsForUser(ctx context.Context, userID uuid.UUID) ([]L
 			&i.Status,
 			&i.CreatedAt,
 			&i.LastMessageAt,
+			&i.Kind,
+			&i.CrewID,
 			&i.CounterpartName,
 		); err != nil {
 			return nil, err

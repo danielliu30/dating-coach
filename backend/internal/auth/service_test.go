@@ -1207,3 +1207,50 @@ func TestSignOutTakesEffectWhenTheUserSignedOut(t *testing.T) {
 		}
 	})
 }
+
+func TestUpdateDatingProfileTogglesCrewOptIn(t *testing.T) {
+	svc, _, pool := newTestService(t)
+	ctx := context.Background()
+
+	email := "crew-optin-test-" + uuid.NewString() + "@example.com"
+	t.Cleanup(func() {
+		if _, err := pool.Exec(context.Background(), "DELETE FROM users WHERE email = $1", email); err != nil {
+			t.Errorf("delete test user: %v", err)
+		}
+	})
+	signUp, err := svc.SignUp(ctx, SignUpInput{Email: email, Password: "correct-horse", DisplayName: "Crew Test"})
+	if err != nil {
+		t.Fatalf("sign up: %v", err)
+	}
+	if signUp.User.CrewOptIn {
+		t.Fatal("new account crew_opt_in = true, want false")
+	}
+	principal := Principal{UserID: uuid.MustParse(signUp.User.ID)}
+
+	on := true
+	profile, err := svc.UpdateDatingProfile(ctx, principal, DatingProfileInput{CrewOptIn: &on})
+	if err != nil {
+		t.Fatalf("opt in: %v", err)
+	}
+	if !profile.CrewOptIn {
+		t.Fatal("crew_opt_in = false after opt-in, want true")
+	}
+
+	// Omitting the field preserves the stored value, like coaching_goals.
+	profile, err = svc.UpdateDatingProfile(ctx, principal, DatingProfileInput{DatingPreferences: "Someone kind"})
+	if err != nil {
+		t.Fatalf("update without opt-in: %v", err)
+	}
+	if !profile.CrewOptIn {
+		t.Fatal("omitted crew_opt_in reset to false, want preserved true")
+	}
+
+	off := false
+	profile, err = svc.UpdateDatingProfile(ctx, principal, DatingProfileInput{CrewOptIn: &off})
+	if err != nil {
+		t.Fatalf("opt out: %v", err)
+	}
+	if profile.CrewOptIn {
+		t.Fatal("crew_opt_in = true after opt-out, want false")
+	}
+}

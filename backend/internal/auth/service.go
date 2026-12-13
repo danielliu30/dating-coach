@@ -283,6 +283,8 @@ type Profile struct {
 	// CoachingGoals are the coaching-brain pillars the user wants to improve
 	// on; each message analysis scores them.
 	CoachingGoals []string `json:"coaching_goals"`
+	// CrewOptIn opts the user into peer accountability matching (crews).
+	CrewOptIn bool `json:"crew_opt_in"`
 }
 
 // MaxDatingPreferencesLen caps users.dating_preferences; the ML analyzer
@@ -316,6 +318,9 @@ type DatingProfileInput struct {
 	PhasesWorkingOn   []string `json:"phases_working_on"`
 	DatingPreferences string   `json:"dating_preferences"`
 	CoachingGoals     []string `json:"coaching_goals"`
+	// CrewOptIn is tri-state like CoachingGoals: nil preserves the stored
+	// value, non-nil sets it.
+	CrewOptIn *bool `json:"crew_opt_in"`
 }
 
 // profileOf projects a database row onto the API shape, keeping the password
@@ -332,6 +337,7 @@ func profileOf(u db.User) Profile {
 		PhasesWorkingOn:   nonNil(u.PhasesWorkingOn),
 		DatingPreferences: u.DatingPreferences,
 		CoachingGoals:     nonNil(u.CoachingGoals),
+		CrewOptIn:         u.CrewOptIn,
 	}
 }
 
@@ -414,6 +420,7 @@ func (s *Service) UpdateDatingProfile(ctx context.Context, principal Principal, 
 		PhasesWorkingOn:   working,
 		DatingPreferences: preferences,
 		CoachingGoals:     goals,
+		CrewOptIn:         in.CrewOptIn,
 	})
 	if err != nil {
 		return Profile{}, fmt.Errorf("update dating profile: %w", err)

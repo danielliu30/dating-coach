@@ -46,6 +46,8 @@ type ChatThread struct {
 	Status        string     `json:"status"`
 	CreatedAt     time.Time  `json:"created_at"`
 	LastMessageAt time.Time  `json:"last_message_at"`
+	Kind          string     `json:"kind"`
+	CrewID        *uuid.UUID `json:"crew_id"`
 }
 
 type Coach struct {
@@ -221,4 +223,5 @@ type User struct {
 	DatingPreferences string     `json:"dating_preferences"`
 	CoachingGoals     []string   `json:"coaching_goals"`
 	SessionsRevokedAt *time.Time `json:"sessions_revoked_at"`
+	CrewOptIn         bool       `json:"crew_opt_in"`
 }

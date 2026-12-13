@@ -42,6 +42,7 @@ SET dating_styles = @dating_styles,
     phases_working_on = @phases_working_on,
     dating_preferences = @dating_preferences,
     coaching_goals = COALESCE(@coaching_goals::text[], coaching_goals),
+    crew_opt_in = COALESCE(sqlc.narg('crew_opt_in')::boolean, crew_opt_in),
     updated_at = now()
 WHERE id = @id AND deleted_at IS NULL
 RETURNING *;

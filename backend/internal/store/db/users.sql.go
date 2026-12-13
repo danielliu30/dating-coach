@@ -15,7 +15,7 @@ import (
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (email, password_hash, display_name, role)
 VALUES ($1, $2, $3, $4)
-RETURNING id, email, password_hash, display_name, role, email_verified, created_at, updated_at, deleted_at, dating_styles, phases_strong, phases_working_on, dating_preferences, coaching_goals, sessions_revoked_at
+RETURNING id, email, password_hash, display_name, role, email_verified, created_at, updated_at, deleted_at, dating_styles, phases_strong, phases_working_on, dating_preferences, coaching_goals, sessions_revoked_at, crew_opt_in
 `
 
 type CreateUserParams struct {
@@ -49,6 +49,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.DatingPreferences,
 		&i.CoachingGoals,
 		&i.SessionsRevokedAt,
+		&i.CrewOptIn,
 	)
 	return i, err
 }
@@ -56,7 +57,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 const createVerifiedUser = `-- name: CreateVerifiedUser :one
 INSERT INTO users (email, password_hash, display_name, role, email_verified)
 VALUES ($1, $2, $3, $4, true)
-RETURNING id, email, password_hash, display_name, role, email_verified, created_at, updated_at, deleted_at, dating_styles, phases_strong, phases_working_on, dating_preferences, coaching_goals, sessions_revoked_at
+RETURNING id, email, password_hash, display_name, role, email_verified, created_at, updated_at, deleted_at, dating_styles, phases_strong, phases_working_on, dating_preferences, coaching_goals, sessions_revoked_at, crew_opt_in
 `
 
 type CreateVerifiedUserParams struct {
@@ -90,6 +91,7 @@ func (q *Queries) CreateVerifiedUser(ctx context.Context, arg CreateVerifiedUser
 		&i.DatingPreferences,
 		&i.CoachingGoals,
 		&i.SessionsRevokedAt,
+		&i.CrewOptIn,
 	)
 	return i, err
 }
@@ -107,7 +109,7 @@ func (q *Queries) DeleteUser(ctx context.Context, id uuid.UUID) (int64, error) {
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, password_hash, display_name, role, email_verified, created_at, updated_at, deleted_at, dating_styles, phases_strong, phases_working_on, dating_preferences, coaching_goals, sessions_revoked_at FROM users WHERE email = $1 AND deleted_at IS NULL
+SELECT id, email, password_hash, display_name, role, email_verified, created_at, updated_at, deleted_at, dating_styles, phases_strong, phases_working_on, dating_preferences, coaching_goals, sessions_revoked_at, crew_opt_in FROM users WHERE email = $1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
@@ -129,12 +131,13 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.DatingPreferences,
 		&i.CoachingGoals,
 		&i.SessionsRevokedAt,
+		&i.CrewOptIn,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, email, password_hash, display_name, role, email_verified, created_at, updated_at, deleted_at, dating_styles, phases_strong, phases_working_on, dating_preferences, coaching_goals, sessions_revoked_at FROM users WHERE id = $1 AND deleted_at IS NULL
+SELECT id, email, password_hash, display_name, role, email_verified, created_at, updated_at, deleted_at, dating_styles, phases_strong, phases_working_on, dating_preferences, coaching_goals, sessions_revoked_at, crew_opt_in FROM users WHERE id = $1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
@@ -156,6 +159,7 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.DatingPreferences,
 		&i.CoachingGoals,
 		&i.SessionsRevokedAt,
+		&i.CrewOptIn,
 	)
 	return i, err
 }
@@ -192,7 +196,7 @@ func (q *Queries) ListSessionRevocationsSince(ctx context.Context, since time.Ti
 }
 
 const lockUserForRefresh = `-- name: LockUserForRefresh :one
-SELECT id, email, password_hash, display_name, role, email_verified, created_at, updated_at, deleted_at, dating_styles, phases_strong, phases_working_on, dating_preferences, coaching_goals, sessions_revoked_at FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
+SELECT id, email, password_hash, display_name, role, email_verified, created_at, updated_at, deleted_at, dating_styles, phases_strong, phases_working_on, dating_preferences, coaching_goals, sessions_revoked_at, crew_opt_in FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
 `
 
 // Serialises a refresh-token rotation against a concurrent reuse revocation,
@@ -216,6 +220,7 @@ func (q *Queries) LockUserForRefresh(ctx context.Context, id uuid.UUID) (User, e
 		&i.DatingPreferences,
 		&i.CoachingGoals,
 		&i.SessionsRevokedAt,
+		&i.CrewOptIn,
 	)
 	return i, err
 }
@@ -259,9 +264,10 @@ SET dating_styles = $1,
     phases_working_on = $3,
     dating_preferences = $4,
     coaching_goals = COALESCE($5::text[], coaching_goals),
+    crew_opt_in = COALESCE($6::boolean, crew_opt_in),
     updated_at = now()
-WHERE id = $6 AND deleted_at IS NULL
-RETURNING id, email, password_hash, display_name, role, email_verified, created_at, updated_at, deleted_at, dating_styles, phases_strong, phases_working_on, dating_preferences, coaching_goals, sessions_revoked_at
+WHERE id = $7 AND deleted_at IS NULL
+RETURNING id, email, password_hash, display_name, role, email_verified, created_at, updated_at, deleted_at, dating_styles, phases_strong, phases_working_on, dating_preferences, coaching_goals, sessions_revoked_at, crew_opt_in
 `
 
 type UpdateUserDatingProfileParams struct {
@@ -270,6 +276,7 @@ type UpdateUserDatingProfileParams struct {
 	PhasesWorkingOn   []string  `json:"phases_working_on"`
 	DatingPreferences string    `json:"dating_preferences"`
 	CoachingGoals     []string  `json:"coaching_goals"`
+	CrewOptIn         *bool     `json:"crew_opt_in"`
 	ID                uuid.UUID `json:"id"`
 }
 
@@ -280,6 +287,7 @@ func (q *Queries) UpdateUserDatingProfile(ctx context.Context, arg UpdateUserDat
 		arg.PhasesWorkingOn,
 		arg.DatingPreferences,
 		arg.CoachingGoals,
+		arg.CrewOptIn,
 		arg.ID,
 	)
 	var i User
@@ -299,6 +307,7 @@ func (q *Queries) UpdateUserDatingProfile(ctx context.Context, arg UpdateUserDat
 		&i.DatingPreferences,
 		&i.CoachingGoals,
 		&i.SessionsRevokedAt,
+		&i.CrewOptIn,
 	)
 	return i, err
 }
@@ -331,7 +340,7 @@ SET email_verified = true,
     updated_at = now()
 WHERE id = $1
   AND deleted_at IS NULL
-RETURNING id, email, password_hash, display_name, role, email_verified, created_at, updated_at, deleted_at, dating_styles, phases_strong, phases_working_on, dating_preferences, coaching_goals, sessions_revoked_at
+RETURNING id, email, password_hash, display_name, role, email_verified, created_at, updated_at, deleted_at, dating_styles, phases_strong, phases_working_on, dating_preferences, coaching_goals, sessions_revoked_at, crew_opt_in
 `
 
 func (q *Queries) VerifyUserEmail(ctx context.Context, id uuid.UUID) (User, error) {
@@ -353,6 +362,7 @@ func (q *Queries) VerifyUserEmail(ctx context.Context, id uuid.UUID) (User, erro
 		&i.DatingPreferences,
 		&i.CoachingGoals,
 		&i.SessionsRevokedAt,
+		&i.CrewOptIn,
 	)
 	return i, err
 }

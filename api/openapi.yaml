@@ -1438,6 +1438,9 @@ components:
         coaching_goals:
           type: array
           items: { $ref: '#/components/schemas/CoachingGoal' }
+        crew_opt_in:
+          type: boolean
+          description: Opt-in to peer accountability crew matching.
 
     DatingProfileInput:
       type: object
@@ -1455,6 +1458,9 @@ components:
         coaching_goals:
           type: array
           items: { $ref: '#/components/schemas/CoachingGoal' }
+        crew_opt_in:
+          type: boolean
+          description: Set or clear crew matching opt-in; omitted preserves the stored value.
 
     AuthSession:
       type: object
