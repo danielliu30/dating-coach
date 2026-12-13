@@ -116,6 +116,38 @@ type Conversation struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type Crew struct {
+	ID          uuid.UUID  `json:"id"`
+	Status      string     `json:"status"`
+	FormedAt    *time.Time `json:"formed_at"`
+	DissolvedAt *time.Time `json:"dissolved_at"`
+	CreatedAt   time.Time  `json:"created_at"`
+}
+
+type CrewMatch struct {
+	UserID    uuid.UUID  `json:"user_id"`
+	MatchedAt time.Time  `json:"matched_at"`
+	CrewID    *uuid.UUID `json:"crew_id"`
+}
+
+type CrewMember struct {
+	CrewID    uuid.UUID  `json:"crew_id"`
+	UserID    uuid.UUID  `json:"user_id"`
+	Status    string     `json:"status"`
+	InvitedAt time.Time  `json:"invited_at"`
+	JoinedAt  *time.Time `json:"joined_at"`
+}
+
+type CrewReport struct {
+	ID         uuid.UUID  `json:"id"`
+	CrewID     uuid.UUID  `json:"crew_id"`
+	ReporterID uuid.UUID  `json:"reporter_id"`
+	MessageID  *uuid.UUID `json:"message_id"`
+	Reason     string     `json:"reason"`
+	Status     string     `json:"status"`
+	CreatedAt  time.Time  `json:"created_at"`
+}
+
 type EmailOutbox struct {
 	ID            uuid.UUID  `json:"id"`
 	ToEmail       string     `json:"to_email"`
