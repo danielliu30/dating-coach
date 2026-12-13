@@ -21,6 +21,7 @@ import (
 	"github.com/danielliu30/dating-coach/backend/internal/chat"
 	"github.com/danielliu30/dating-coach/backend/internal/coaching"
 	"github.com/danielliu30/dating-coach/backend/internal/config"
+	"github.com/danielliu30/dating-coach/backend/internal/crew"
 	"github.com/danielliu30/dating-coach/backend/internal/httpx"
 	"github.com/danielliu30/dating-coach/backend/internal/payments"
 	"github.com/danielliu30/dating-coach/backend/internal/store/db"
@@ -169,6 +170,7 @@ func testRouterWithAnalysis(t *testing.T, issuer *auth.TokenIssuer, analysisHand
 			chat:     chat.NewHandler(chat.NewService(nil, hub), hub, nil, []string{"*"}),
 			analysis: analysisHandler,
 			probe:    analysis.NewProbeHandler(stubProber{}),
+			crew:     crew.NewHandler(crew.NewService(nil)),
 		},
 	)
 }
