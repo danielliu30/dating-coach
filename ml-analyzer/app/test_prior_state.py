@@ -45,19 +45,19 @@ class TestCoachingStateSchema:
 
 class TestFingerprint:
     def test_numbers_do_not_change_identity(self):
-        a = pattern_fingerprint("You wrote about 2x as many words as they did.")
-        b = pattern_fingerprint("You wrote about 9x as many words as they did.")
+        a = pattern_fingerprint("You wrote about 2x as many words as they did — your side of this was the heavy one.")
+        b = pattern_fingerprint("You wrote about 9x as many words as they did — your side of this was the heavy one.")
         assert a == b
 
     def test_distinct_behaviours_differ(self):
-        assert pattern_fingerprint("You wrote about 2x as many words.") != pattern_fingerprint(
-            "None of your messages came back.")
+        assert pattern_fingerprint("You wrote about 2x as many words — your side of this was the heavy one.") != pattern_fingerprint(
+            "None of your messages came back at all.")
 
 
 class TestTrajectory:
     def test_recurring_and_resolved(self):
-        prior = ["You wrote about 2x as many words as they did.", "You sent 3 messages and none came back."]
-        detected = ["You wrote about 5x as many words as they did."]
+        prior = ["You wrote about 2x as many words as they did — your side of this was the heavy one.", "You sent 3 messages and none came back."]
+        detected = ["You wrote about 5x as many words as they did — your side of this was the heavy one."]
         trajectory = compute_trajectory(prior, detected)
         assert trajectory[prior[0]] == "recurring"
         assert trajectory[prior[1]] == "resolved"
@@ -85,11 +85,11 @@ class TestHeuristicTrajectory:
         request = _request(
             messages=[_msg(i, "self", f"message {i}") for i in range(3)],
             prior_state=CoachingState(open_patterns=[
-                "You sent 4 messages in this conversation and none came back."]),
+                "You sent 4 messages and not one came back. That's a lot of talking into the void."]),
         )
         response = asyncio.run(HeuristicScorer(segment_size=2).analyze(request))
         assert response.overall.trajectory == {
-            "You sent 4 messages in this conversation and none came back.": "recurring"}
+            "You sent 4 messages and not one came back. That's a lot of talking into the void.": "recurring"}
 
     def test_no_state_no_trajectory(self):
         request = _request(messages=[_msg(i, "self", f"message {i}") for i in range(3)])
@@ -104,7 +104,7 @@ from app.scoring.base import update_reps
 
 class TestRepCatalogue:
     def test_fragment_matches_fingerprint(self):
-        fp = pattern_fingerprint("You sent 4 messages in this conversation and none came back.")
+        fp = pattern_fingerprint("You sent 4 messages and not one came back. That's a lot of talking into the void.")
         assert "one message" in rep_for_pattern(fp)
 
     def test_uncovered_pattern_gets_none(self):
@@ -112,10 +112,10 @@ class TestRepCatalogue:
 
 
 class TestUpdateReps:
-    PATTERN = "You sent 4 messages in this conversation and none came back."
+    PATTERN = "You sent 4 messages and not one came back. That's a lot of talking into the void."
 
     def test_open_rep_lapses_on_recurrence(self):
-        open_rep = Rep(pattern="You sent 2 messages in this conversation and none came back.",
+        open_rep = Rep(pattern="You sent 2 messages and not one came back. That's a lot of talking into the void.",
                        constraint="one per send", status="in_progress")
         reps = update_reps([open_rep], [self.PATTERN])
         assert reps[0].status == "lapsed"
@@ -123,7 +123,7 @@ class TestUpdateReps:
         assert len(reps) == 1
 
     def test_open_rep_met_when_pattern_resolves(self):
-        open_rep = Rep(pattern="You sent 2 messages in this conversation and none came back.",
+        open_rep = Rep(pattern="You sent 2 messages and not one came back. That's a lot of talking into the void.",
                        constraint="one per send", status="in_progress")
         reps = update_reps([open_rep], ["You asked her about the hike."])
         assert reps[0].status == "met"

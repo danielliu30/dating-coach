@@ -232,7 +232,7 @@ def test_heuristic_feedback_numbers_messages_from_one() -> None:
     response = asyncio.run(HeuristicScorer(segment_size=2).analyze(request))
 
     prose = "\n".join(response.overall.strengths + response.overall.improvements)
-    assert "Message 3 landed" in prose
+    assert "Message 3 worked" in prose
     assert "Message 1 ('Hey') closes the loop" in prose
     # The wire contract stays 0-based whatever the prose says.
     assert [(s.start_position, s.end_position) for s in response.segments] == [(0, 1), (2, 3)]
@@ -270,7 +270,7 @@ def test_heuristic_feedback_hints_without_drafting_replies() -> None:
     )
     response = asyncio.run(HeuristicScorer(segment_size=2).analyze(request))
 
-    assert response.overall.strengths == ["Message 1 landed: it drew a detailed reply ('My sister said the ridge views are wort…')."]
+    assert response.overall.strengths == ["Message 1 worked — they wrote back properly ('My sister said the ridge views are wort…')."]
     assert response.overall.improvements == [
         "Message 3 ('Nice') closes the loop with a status, acknowledgement or plan but little texture, opinion or forward thread. "
         "The reply was short ('ok'). Worth opening up: what part of your experience felt worth sharing, and what were you curious about on their side?",
@@ -420,7 +420,7 @@ def test_heuristic_never_diagnoses_why_the_match_pulled_back() -> None:
     )
     response = asyncio.run(HeuristicScorer(segment_size=2).analyze(request))
 
-    assert response.overall.summary.startswith("Your messages are not getting traction")
+    assert response.overall.summary.startswith("This one was rough")
     assert len(response.overall.improvements) == 2
     assert any("keeps the thread going without adding new information" in hint for hint in response.overall.improvements)
     for text in [response.overall.summary, *response.overall.improvements, *(s.comment for s in response.segments)]:
@@ -510,7 +510,7 @@ def test_heuristic_match_only_stretch_is_neutral() -> None:
     response = asyncio.run(HeuristicScorer(segment_size=2).analyze(request))
 
     assert response.segments[0].engagement_score == 0.5
-    assert response.segments[0].comment == "No messages from you in this stretch; the match was carrying it."
+    assert response.segments[0].comment == "None of these messages are yours, so there's nothing here for you to review yet."
     assert response.overall.strengths == [] and response.overall.improvements == []
 
 
@@ -550,7 +550,7 @@ def test_trained_scores_only_windows_with_self_messages(monkeypatch: pytest.Monk
     assert len(calls) == 1 and len(calls[0]) == 2
     assert all("self:" in text for text in calls[0])
     assert [s.engagement_score for s in response.segments] == [0.9, 0.5, 0.2]
-    assert response.segments[1].comment == "No messages from you in this stretch; the match was carrying it."
+    assert response.segments[1].comment == "None of these messages are yours, so there's nothing here for you to review yet."
     assert all(s.comment for s in response.segments)
     assert response.overall.engagement_score == pytest.approx(0.55)
     assert response.model_version == "trained-v3-ckpt+agency-v3+transcript-v2"
@@ -570,7 +570,7 @@ def test_trained_skips_the_model_when_none_of_the_messages_are_yours(monkeypatch
 
     assert calls == []
     assert [s.engagement_score for s in response.segments] == [0.5]
-    assert response.segments[0].comment == "No messages from you in this stretch; the match was carrying it."
+    assert response.segments[0].comment == "None of these messages are yours, so there's nothing here for you to review yet."
     assert response.overall.engagement_score == 0.5
     assert response.overall.summary == "None of these messages are yours, so there is nothing to review yet."
 
@@ -654,9 +654,9 @@ def test_reciprocity_patterns_name_over_investment_descriptively() -> None:
     patterns = reciprocity_patterns(messages)
 
     assert patterns == [
-        "You sent about three times as many messages as they did in this conversation (5 to 2).",
-        "You wrote about 11 times as many words as they did across the conversation.",
-        "The questions in this conversation were all yours (4 of them); none came back from their side.",
+        "You sent about three times as many messages as they did (5 to 2) — you were carrying this conversation.",
+        "You wrote about 11 times as many words as they did — your side of this was the heavy one.",
+        "Every question in here was yours (4 of them) — not one came back.",
     ]
     for pattern in patterns:
         lowered = pattern.lower()
@@ -704,7 +704,7 @@ def test_reciprocity_patterns_stay_silent_when_balanced_or_too_short() -> None:
         Message(position=4, sender="self", body="See you later."),
     ]
     assert reciprocity_patterns(two_in_one_bubble) == [
-        "The questions in this conversation were all yours (2 of them); none came back from their side."
+        "Every question in here was yours (2 of them) — not one came back."
     ]
 
     emphatic_reply = [
@@ -717,7 +717,7 @@ def test_reciprocity_patterns_stay_silent_when_balanced_or_too_short() -> None:
     assert reciprocity_patterns(emphatic_reply) == []
 
     unanswered = [Message(position=i, sender="self", body="Hey, are you around this week?") for i in range(3)]
-    assert reciprocity_patterns(unanswered) == ["You sent 3 messages in this conversation and none came back."]
+    assert reciprocity_patterns(unanswered) == ["You sent 3 messages and not one came back. That's a lot of talking into the void."]
 
 
 def test_reflection_questions_turn_inward_without_directing() -> None:
@@ -733,7 +733,7 @@ def test_reflection_questions_turn_inward_without_directing() -> None:
     ]
     assert reflection_questions(reviews, [], "   \n") == reflection_questions(reviews, [], None)
 
-    full = reflection_questions(reviews, ["You sent 3 messages in this conversation and none came back."], "a fellow climber")
+    full = reflection_questions(reviews, ["You sent 3 messages and not one came back. That's a lot of talking into the void."], "a fellow climber")
     assert len(full) == 3
     assert full[0].kind == "feeling-surface"
     assert full[1].text == "Were you putting in more effort than they were, and did that feel okay to you?"
@@ -784,8 +784,8 @@ def test_heuristic_wording_follows_outcomes_not_scores() -> None:
     response = asyncio.run(HeuristicScorer(segment_size=2).analyze(request))
 
     assert response.segments[0].engagement_score >= 0.66
-    assert response.segments[0].comment == "Your messages here got replies, but none of them detailed ones."
-    assert response.overall.summary.startswith("Mixed results: 0 of your 1 messages drew a detailed reply")
+    assert response.segments[0].comment == "You got replies here, but none of them were real ones."
+    assert response.overall.summary.startswith("Mixed bag: 0 of your 1 messages got a real reply")
     assert response.overall.strengths == []
 
 
@@ -946,9 +946,9 @@ def test_heuristic_goal_scores_cover_requested_areas_with_a_signal() -> None:
     assert [g.goal for g in overall.goal_scores] == ["agency", "feedback"]
     by_goal = {g.goal: g for g in overall.goal_scores}
     assert by_goal["feedback"].score == overall.engagement_score
-    assert "of your 3 messages drew a detailed reply" in by_goal["feedback"].comment
+    assert "of your 3 messages got a real reply back" in by_goal["feedback"].comment
     assert by_goal["agency"].score == 1.0
-    assert "roughly even" in by_goal["agency"].comment
+    assert "pretty even" in by_goal["agency"].comment
     enforce_agency([g.comment for g in overall.goal_scores])
 
     one_sided = [
@@ -960,7 +960,7 @@ def test_heuristic_goal_scores_cover_requested_areas_with_a_signal() -> None:
     request = AnalyzeRequest(conversation_id="g2", messages=one_sided, focus_areas=["agency"])
     (agency,) = asyncio.run(scorer.analyze(request)).overall.goal_scores
     assert agency.goal == "agency" and agency.score < 0.2
-    assert "putting in more of this conversation than they are" in agency.comment
+    assert "put in way more of this conversation than they did" in agency.comment
     enforce_agency([agency.comment])
 
     # At exactly RECIPROCITY_RATIO (7 to 4 equal-length messages) reciprocity_patterns names an
@@ -969,13 +969,13 @@ def test_heuristic_goal_scores_cover_requested_areas_with_a_signal() -> None:
     assert reciprocity_patterns(seven_to_four)
     request = AnalyzeRequest(conversation_id="g2b", messages=seven_to_four, focus_areas=["agency"])
     (agency,) = asyncio.run(scorer.analyze(request)).overall.goal_scores
-    assert "putting in more of this conversation" in agency.comment
+    assert "put in way more of this conversation" in agency.comment
     match_heavy = [
         Message(position=i, sender="match" if i % 3 else "self", body="Sounds good to me") for i in range(9)
     ]
     request = AnalyzeRequest(conversation_id="g2c", messages=match_heavy, focus_areas=["agency"])
     (agency,) = asyncio.run(scorer.analyze(request)).overall.goal_scores
-    assert agency.score == 1.0 and "They wrote more of this conversation than you did" in agency.comment
+    assert agency.score == 1.0 and "They carried more of this conversation than you did" in agency.comment
     enforce_agency([agency.comment])
 
     silent = [Message(position=i, sender="self", body="Hello again") for i in range(3)]
