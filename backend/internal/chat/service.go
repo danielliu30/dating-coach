@@ -39,29 +39,42 @@ func NewService(queries *db.Queries, hub *Hub) *Service {
 }
 
 // Thread is the API view of a chat thread. CounterpartName and
-// CounterpartOnline are only filled in by the list endpoints.
+// CounterpartOnline are only filled in by the list endpoints. Kind is "dm"
+// for client/coach pairs and "crew" for peer accountability groups; crew
+// threads leave the pair fields empty and carry CrewID instead.
 type Thread struct {
-	ID                string `json:"id"`
-	UserID            string `json:"user_id"`
-	CoachID           string `json:"coach_id"`
-	SessionID         string `json:"session_id,omitempty"`
-	CounterpartName   string `json:"counterpart_name,omitempty"`
-	Status            string `json:"status"`
-	LastMessageAt     string `json:"last_message_at"`
-	CounterpartOnline bool   `json:"counterpart_online"`
+	ID                string  `json:"id"`
+	UserID            string  `json:"user_id,omitempty"`
+	CoachID           string  `json:"coach_id,omitempty"`
+	SessionID         string  `json:"session_id,omitempty"`
+	Kind              string  `json:"kind"`
+	CrewID            *string `json:"crew_id,omitempty"`
+	CounterpartName   string  `json:"counterpart_name,omitempty"`
+	Status            string  `json:"status"`
+	LastMessageAt     string  `json:"last_message_at"`
+	CounterpartOnline bool    `json:"counterpart_online"`
 }
 
 // threadOf projects a thread row onto the API shape.
 func threadOf(t db.ChatThread) Thread {
 	out := Thread{
 		ID:            t.ID.String(),
-		UserID:        t.UserID.String(),
-		CoachID:       t.CoachID.String(),
+		Kind:          t.Kind,
 		Status:        t.Status,
 		LastMessageAt: t.LastMessageAt.UTC().Format(time.RFC3339),
 	}
+	if t.UserID != nil {
+		out.UserID = t.UserID.String()
+	}
+	if t.CoachID != nil {
+		out.CoachID = t.CoachID.String()
+	}
 	if t.SessionID != nil {
 		out.SessionID = t.SessionID.String()
+	}
+	if t.CrewID != nil {
+		id := t.CrewID.String()
+		out.CrewID = &id
 	}
 	return out
 }
@@ -80,7 +93,7 @@ func (s *Service) StartThread(ctx context.Context, userID, coachID uuid.UUID, se
 	if userID == coachID {
 		return Thread{}, fmt.Errorf("%w: cannot start a chat with yourself", ErrInvalidInput)
 	}
-	existing, err := s.queries.GetActiveThreadForPair(ctx, db.GetActiveThreadForPairParams{UserID: userID, CoachID: coachID})
+	existing, err := s.queries.GetActiveThreadForPair(ctx, db.GetActiveThreadForPairParams{UserID: &userID, CoachID: &coachID})
 	if err == nil {
 		return threadOf(existing), nil
 	}
@@ -112,8 +125,8 @@ func (s *Service) StartThread(ctx context.Context, userID, coachID uuid.UUID, se
 	}
 
 	created, err := s.queries.CreateChatThread(ctx, db.CreateChatThreadParams{
-		UserID:    userID,
-		CoachID:   coachID,
+		UserID:    &userID,
+		CoachID:   &coachID,
 		SessionID: sessionID,
 	})
 	if err != nil {
@@ -123,7 +136,7 @@ func (s *Service) StartThread(ctx context.Context, userID, coachID uuid.UUID, se
 		}
 		// A concurrent StartThread won the partial unique index: use its thread.
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			winner, lookupErr := s.queries.GetActiveThreadForPair(ctx, db.GetActiveThreadForPairParams{UserID: userID, CoachID: coachID})
+			winner, lookupErr := s.queries.GetActiveThreadForPair(ctx, db.GetActiveThreadForPairParams{UserID: &userID, CoachID: &coachID})
 			if lookupErr != nil {
 				return Thread{}, fmt.Errorf("lookup thread after conflict: %w", lookupErr)
 			}
@@ -134,9 +147,10 @@ func (s *Service) StartThread(ctx context.Context, userID, coachID uuid.UUID, se
 	return threadOf(created), nil
 }
 
-// ListForUser returns a client's threads with the coach's name and presence.
+// ListForUser returns a client's threads - DM threads plus any active crew
+// threads - with counterpart names and presence.
 func (s *Service) ListForUser(ctx context.Context, userID uuid.UUID) ([]Thread, error) {
-	rows, err := s.queries.ListThreadsForUser(ctx, userID)
+	rows, err := s.queries.ListThreadsForUser(ctx, &userID)
 	if err != nil {
 		return nil, fmt.Errorf("list threads: %w", err)
 	}
@@ -144,10 +158,25 @@ func (s *Service) ListForUser(ctx context.Context, userID uuid.UUID) ([]Thread, 
 	for _, row := range rows {
 		thread := threadOf(db.ChatThread{
 			ID: row.ID, UserID: row.UserID, CoachID: row.CoachID, SessionID: row.SessionID,
+			Kind: row.Kind, CrewID: row.CrewID,
 			Status: row.Status, CreatedAt: row.CreatedAt, LastMessageAt: row.LastMessageAt,
 		})
 		thread.CounterpartName = row.CounterpartName
-		thread.CounterpartOnline = s.online(ctx, row.CoachID)
+		if row.CoachID != nil {
+			thread.CounterpartOnline = s.online(ctx, *row.CoachID)
+		}
+		out = append(out, thread)
+	}
+	crewRows, err := s.queries.ListCrewThreadsForUser(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list crew threads: %w", err)
+	}
+	for _, row := range crewRows {
+		thread := threadOf(db.ChatThread{
+			ID: row.ID, Kind: row.Kind, CrewID: row.CrewID,
+			Status: row.Status, CreatedAt: row.CreatedAt, LastMessageAt: row.LastMessageAt,
+		})
+		thread.CounterpartName = "crew"
 		out = append(out, thread)
 	}
 	return out, nil
@@ -156,7 +185,7 @@ func (s *Service) ListForUser(ctx context.Context, userID uuid.UUID) ([]Thread, 
 // ListForCoach returns a coach's threads, optionally filtered by status, for
 // the coach dashboard.
 func (s *Service) ListForCoach(ctx context.Context, coachID uuid.UUID, status *string) ([]Thread, error) {
-	rows, err := s.queries.ListThreadsForCoach(ctx, db.ListThreadsForCoachParams{CoachID: coachID, Status: status})
+	rows, err := s.queries.ListThreadsForCoach(ctx, db.ListThreadsForCoachParams{CoachID: &coachID, Status: status})
 	if err != nil {
 		return nil, fmt.Errorf("list coach threads: %w", err)
 	}
@@ -164,10 +193,13 @@ func (s *Service) ListForCoach(ctx context.Context, coachID uuid.UUID, status *s
 	for _, row := range rows {
 		thread := threadOf(db.ChatThread{
 			ID: row.ID, UserID: row.UserID, CoachID: row.CoachID, SessionID: row.SessionID,
+			Kind: row.Kind, CrewID: row.CrewID,
 			Status: row.Status, CreatedAt: row.CreatedAt, LastMessageAt: row.LastMessageAt,
 		})
 		thread.CounterpartName = row.CounterpartName
-		thread.CounterpartOnline = s.online(ctx, row.UserID)
+		if row.UserID != nil {
+			thread.CounterpartOnline = s.online(ctx, *row.UserID)
+		}
 		out = append(out, thread)
 	}
 	return out, nil
@@ -180,7 +212,8 @@ func (s *Service) online(ctx context.Context, userID uuid.UUID) bool {
 	return err == nil && online
 }
 
-// Thread loads a thread the caller participates in.
+// Thread loads a thread the caller may access: DM threads need the caller to
+// be one of the pair; crew threads need active membership in the crew.
 func (s *Service) Thread(ctx context.Context, threadID, actorID uuid.UUID) (db.ChatThread, error) {
 	thread, err := s.queries.GetChatThread(ctx, threadID)
 	if err != nil {
@@ -189,7 +222,20 @@ func (s *Service) Thread(ctx context.Context, threadID, actorID uuid.UUID) (db.C
 		}
 		return db.ChatThread{}, fmt.Errorf("get thread: %w", err)
 	}
-	if thread.UserID != actorID && thread.CoachID != actorID {
+	if thread.Kind == "crew" {
+		if thread.CrewID == nil {
+			return db.ChatThread{}, ErrForbidden
+		}
+		member, err := s.queries.IsActiveCrewMember(ctx, db.IsActiveCrewMemberParams{CrewID: *thread.CrewID, UserID: actorID})
+		if err != nil {
+			return db.ChatThread{}, fmt.Errorf("check crew membership: %w", err)
+		}
+		if !member {
+			return db.ChatThread{}, ErrForbidden
+		}
+		return thread, nil
+	}
+	if (thread.UserID == nil || *thread.UserID != actorID) && (thread.CoachID == nil || *thread.CoachID != actorID) {
 		return db.ChatThread{}, ErrForbidden
 	}
 	return thread, nil
@@ -311,4 +357,30 @@ func (s *Service) Close(ctx context.Context, threadID, actorID uuid.UUID) (Threa
 		return Thread{}, fmt.Errorf("close thread: %w", err)
 	}
 	return threadOf(closed), nil
+}
+
+// CrewThread returns the crew's active chat thread, creating it on first
+// call (crew activation calls this). The partial unique index makes a racing
+// creator reuse the winner's row.
+func (s *Service) CrewThread(ctx context.Context, crewID uuid.UUID) (Thread, error) {
+	existing, err := s.queries.GetActiveCrewThreadForCrew(ctx, &crewID)
+	if err == nil {
+		return threadOf(existing), nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return Thread{}, fmt.Errorf("lookup crew thread: %w", err)
+	}
+	created, err := s.queries.CreateCrewChatThread(ctx, &crewID)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			winner, lookupErr := s.queries.GetActiveCrewThreadForCrew(ctx, &crewID)
+			if lookupErr != nil {
+				return Thread{}, fmt.Errorf("lookup crew thread after conflict: %w", lookupErr)
+			}
+			return threadOf(winner), nil
+		}
+		return Thread{}, fmt.Errorf("create crew thread: %w", err)
+	}
+	return threadOf(created), nil
 }

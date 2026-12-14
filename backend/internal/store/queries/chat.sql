@@ -54,3 +54,37 @@ LIMIT $2 OFFSET $3;
 -- name: GetCoachApprovalStatus :one
 -- The coach's admin review state; no row when the user has no coach profile.
 SELECT approval_status FROM coaches WHERE user_id = $1;
+
+-- name: CreateCrewChatThread :one
+-- Crew threads carry no DM pair; membership lives in crew_members and the
+-- kind-conditional CHECK requires crew_id. The partial unique index makes a
+-- second active thread for the same crew a 23505 the caller can reuse.
+INSERT INTO chat_threads (kind, crew_id)
+VALUES ('crew', @crew_id)
+RETURNING *;
+
+-- name: GetActiveCrewThreadForCrew :one
+SELECT * FROM chat_threads
+WHERE crew_id = $1 AND kind = 'crew' AND status = 'active';
+
+-- name: IsActiveCrewMember :one
+SELECT EXISTS (
+    SELECT 1 FROM crew_members m
+    JOIN crews c ON c.id = m.crew_id
+    WHERE m.crew_id = @crew_id AND m.user_id = @user_id AND m.status = 'active'
+      AND c.status IN ('active', 'paused')
+);
+
+-- name: ListCrewThreadsForUser :many
+-- Crew threads the caller may open: active membership in a live crew.
+SELECT t.*, c.status AS crew_status
+FROM chat_threads t
+JOIN crew_members m ON m.crew_id = t.crew_id AND m.user_id = $1 AND m.status = 'active'
+JOIN crews c ON c.id = t.crew_id
+WHERE t.kind = 'crew' AND t.status = 'active'
+  AND c.status IN ('active', 'paused')
+ORDER BY t.last_message_at DESC;
+
+-- name: CloseCrewChatThreads :exec
+UPDATE chat_threads SET status = 'closed'
+WHERE crew_id = $1 AND kind = 'crew' AND status = 'active';

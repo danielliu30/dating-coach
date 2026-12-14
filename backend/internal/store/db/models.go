@@ -40,8 +40,8 @@ type ChatMessage struct {
 
 type ChatThread struct {
 	ID            uuid.UUID  `json:"id"`
-	UserID        uuid.UUID  `json:"user_id"`
-	CoachID       uuid.UUID  `json:"coach_id"`
+	UserID        *uuid.UUID `json:"user_id"`
+	CoachID       *uuid.UUID `json:"coach_id"`
 	SessionID     *uuid.UUID `json:"session_id"`
 	Status        string     `json:"status"`
 	CreatedAt     time.Time  `json:"created_at"`

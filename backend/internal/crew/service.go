@@ -7,10 +7,12 @@ package crew
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/danielliu30/dating-coach/backend/internal/store/db"
 )
@@ -39,6 +41,9 @@ type Store interface {
 	LeaveCrew(ctx context.Context, arg db.LeaveCrewParams) (db.CrewMember, error)
 	CountActiveCrewMembers(ctx context.Context, crewID uuid.UUID) (int64, error)
 	SetCrewStatus(ctx context.Context, arg db.SetCrewStatusParams) (db.Crew, error)
+	GetActiveCrewThreadForCrew(ctx context.Context, crewID *uuid.UUID) (db.ChatThread, error)
+	CreateCrewChatThread(ctx context.Context, crewID *uuid.UUID) (db.ChatThread, error)
+	CloseCrewChatThreads(ctx context.Context, crewID *uuid.UUID) error
 }
 
 // Member is one crew member as exposed to fellow members: identity and
@@ -166,8 +171,28 @@ func (s *Service) Respond(ctx context.Context, userID, crewID uuid.UUID, accept 
 		if _, err := s.store.SetCrewStatus(ctx, db.SetCrewStatusParams{ID: crewID, Status: "active"}); err != nil {
 			return err
 		}
+		s.ensureCrewThread(ctx, crewID)
 	}
 	return nil
+}
+
+// ensureCrewThread opens the crew's chat thread once it forms. A lost race
+// (another accept creating it first) is fine - the partial unique index
+// guarantees a single active thread per crew.
+func (s *Service) ensureCrewThread(ctx context.Context, crewID uuid.UUID) {
+	if _, err := s.store.GetActiveCrewThreadForCrew(ctx, &crewID); err == nil {
+		return
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		slog.Warn("crew thread lookup failed", "error", err, "crew_id", crewID)
+		return
+	}
+	if _, err := s.store.CreateCrewChatThread(ctx, &crewID); err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return
+		}
+		slog.Warn("crew thread create failed", "error", err, "crew_id", crewID)
+	}
 }
 
 // Leave removes the caller from their most recent crew membership - an
@@ -205,6 +230,11 @@ func (s *Service) Leave(ctx context.Context, userID uuid.UUID) error {
 	if n < 2 {
 		if _, err := s.store.SetCrewStatus(ctx, db.SetCrewStatusParams{ID: target.ID, Status: "dissolved"}); err != nil {
 			return err
+		}
+		// Best-effort: dissolved crews already fail the membership checks that
+		// gate thread access, so a missed close only leaves a stale row.
+		if err := s.store.CloseCrewChatThreads(ctx, &target.ID); err != nil {
+			slog.Warn("close crew threads failed", "error", err, "crew_id", target.ID)
 		}
 	}
 	return nil
