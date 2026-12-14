@@ -69,13 +69,20 @@ export default function ThreadsScreen({
           )
         }
         renderItem={({ item }) => {
-          const name = item.counterpart_name ?? 'Chat';
+          const isCrew = item.kind === 'crew';
+          const name = isCrew ? 'Your crew' : (item.counterpart_name ?? 'Chat');
           return (
             <ListCard
               onPress={() => navigation.navigate('Chat', { threadID: item.id, title: name })}
-              leading={<Avatar name={name} size={52} online={item.counterpart_online} />}
+              leading={<Avatar name={name} size={52} online={!isCrew && item.counterpart_online} />}
               title={name}
-              subtitle={item.counterpart_online ? 'Online now' : 'Away — messages are saved'}
+              subtitle={
+                isCrew
+                  ? 'Group chat with your accountability crew'
+                  : item.counterpart_online
+                    ? 'Online now'
+                    : 'Away — messages are saved'
+              }
               trailing={
                 <StatusPill
                   text={item.status === 'closed' ? 'Closed' : 'Active'}

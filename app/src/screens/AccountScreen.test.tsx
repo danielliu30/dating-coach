@@ -7,6 +7,11 @@ import AccountScreen from './AccountScreen';
 
 jest.mock('../state/auth', () => ({ useAuth: jest.fn() }));
 
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useNavigation: () => ({ navigate: jest.fn() }),
+}));
+
 const mockUseAuth = useAuth as jest.Mock;
 
 const baseUser: Profile = {
