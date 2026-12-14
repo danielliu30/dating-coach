@@ -279,6 +279,7 @@ func newRouter(cfg *config.Config, authenticate func(http.Handler) http.Handler,
 			private.Route("/admin", func(admin chi.Router) {
 				admin.Use(auth.RequireAdmin)
 				admin.Mount("/", h.coaching.AdminRoutes())
+				admin.Mount("/crew-reports", h.crew.AdminRoutes())
 			})
 		})
 	})
