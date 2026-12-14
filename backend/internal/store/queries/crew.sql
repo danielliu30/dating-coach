@@ -116,3 +116,14 @@ UPDATE crew_reports SET status = @status::text WHERE id = @id RETURNING *;
 -- name: CountOpenCrewReports :one
 SELECT count(*) FROM crew_reports
 WHERE crew_id = @crew_id AND status = 'open';
+
+-- name: HasRecentDeclinedCrewInvite :one
+-- A user who declined an invite inside the cooldown window is not
+-- re-matched; invited_at is the decline timestamp's only proxy (the row's
+-- status flips without a separate declined_at).
+SELECT EXISTS (
+    SELECT 1 FROM crew_members m
+    JOIN crews c ON c.id = m.crew_id
+    WHERE m.user_id = @user_id AND m.status = 'declined'
+      AND m.invited_at > now() - make_interval(days => @cooldown_days::int)
+);
