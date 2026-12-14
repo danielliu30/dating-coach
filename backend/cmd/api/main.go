@@ -23,6 +23,7 @@ import (
 	"github.com/danielliu30/dating-coach/backend/internal/config"
 	"github.com/danielliu30/dating-coach/backend/internal/crew"
 	"github.com/danielliu30/dating-coach/backend/internal/httpx"
+	"github.com/danielliu30/dating-coach/backend/internal/notifications"
 	"github.com/danielliu30/dating-coach/backend/internal/notify"
 	"github.com/danielliu30/dating-coach/backend/internal/payments"
 	"github.com/danielliu30/dating-coach/backend/internal/store"
@@ -138,6 +139,7 @@ func run() error {
 	analysisHandler.SetTranscriber(ml)
 	probeHandler := analysis.NewProbeHandler(ml)
 	crewHandler := crew.NewHandler(crew.NewService(pg.Queries))
+	notificationsHandler := notifications.NewHandler(pg.Queries)
 
 	router := newRouter(cfg, auth.Middleware(issuer, wsTickets, denylist), handlers{
 		auth:            authHandler,
@@ -146,6 +148,7 @@ func run() error {
 		analysis:        analysisHandler,
 		probe:           probeHandler,
 		crew:            crewHandler,
+		notifications:   notificationsHandler,
 		payments:        provider,
 		userLimiter:     auth.NewKeyedRateLimiter(rdb, "ratelimit:user", cfg.APIRateLimit, cfg.APIRateWindow),
 		analysisLimiter: auth.NewKeyedRateLimiter(rdb, "ratelimit:analysis", cfg.AnalysisRateLimit, cfg.AnalysisRateWindow),
@@ -185,13 +188,14 @@ func run() error {
 
 // handlers groups the feature handlers newRouter mounts.
 type handlers struct {
-	auth     *auth.Handler
-	coaching *coaching.Handler
-	chat     *chat.Handler
-	analysis *analysis.Handler
-	probe    *analysis.ProbeHandler
-	crew     *crew.Handler
-	payments payments.Provider
+	auth          *auth.Handler
+	coaching      *coaching.Handler
+	chat          *chat.Handler
+	analysis      *analysis.Handler
+	probe         *analysis.ProbeHandler
+	crew          *crew.Handler
+	notifications *notifications.Handler
+	payments      payments.Provider
 	// userLimiter throttles every private route per authenticated principal;
 	// analysisLimiter applies only to LLM-cost POSTs. Either may be nil in
 	// tests to leave a surface unthrottled.
@@ -262,6 +266,7 @@ func newRouter(cfg *config.Config, authenticate func(http.Handler) http.Handler,
 			private.Mount("/coaching", h.coaching.Routes())
 			private.Mount("/chat", h.chat.Routes())
 			private.Mount("/crew", h.crew.Routes())
+			private.Mount("/notifications", h.notifications.Routes())
 			analysisRoutes := h.analysis.Routes()
 			if h.analysisLimiter != nil {
 				analysisRoutes = onlyPOST(h.analysisLimiter.UserMiddleware, analysisRoutes)
