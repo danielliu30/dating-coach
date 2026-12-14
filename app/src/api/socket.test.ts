@@ -525,4 +525,23 @@ describe('ChatSocket', () => {
     latest().onerror?.();
     expect(latest().close).toHaveBeenCalled();
   });
+
+  it('sends the stored cursor as ?since= on the upgrade URL', async () => {
+    new ChatSocket('t1', () => 'tok', { onEvent: jest.fn() }, async () => 'm9').connect();
+    await flush();
+
+    expect(latest().url).toBe(wsURL('/chat/threads/t1/ws', 'tkt', 'm9'));
+  });
+
+  it('joins without since when the cursor lookup fails or is empty', async () => {
+    new ChatSocket('t1', () => 'tok', { onEvent: jest.fn() }, async () => {
+      throw new Error('storage down');
+    }).connect();
+    await flush();
+    expect(latest().url).toBe(wsURL('/chat/threads/t1/ws', 'tkt'));
+
+    new ChatSocket('t1', () => 'tok', { onEvent: jest.fn() }, async () => null).connect();
+    await flush();
+    expect(latest().url).toBe(wsURL('/chat/threads/t1/ws', 'tkt'));
+  });
 });

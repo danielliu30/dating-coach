@@ -9,6 +9,7 @@ import type { ChatEvent, ChatMessage } from '../api/types';
 import { Avatar } from '../components/kit';
 import type { ChatsStackParams } from '../navigation/types';
 import { useAuth } from '../state/auth';
+import { readCursor, writeCursor } from '../state/chatCursors';
 import { colors, CONTENT_MAX_WIDTH, fonts, radii, shared } from '../theme';
 
 const toGifted = (message: ChatMessage): IMessage => ({
@@ -68,7 +69,10 @@ export default function ChatScreen({
           // flushed. A pending bubble the server did receive (sent on an open
           // socket, echo lost with the connection) is settled by a matching
           // history message; bubbles still queued in the outbox are kept as is,
-          // since an older identical message is not theirs.
+          // since an older identical message is not theirs. The list is
+          // newest-first, so the head is the resume cursor for the next join.
+          const newest = event.messages?.[0];
+          if (newest) void writeCursor(threadID, newest.id);
           const history = (event.messages ?? []).map(toGifted);
           setMessages((current) => {
             const known = new Set(current.map((m) => m._id));
@@ -86,6 +90,7 @@ export default function ChatScreen({
         }
         case 'message': {
           if (!event.message_id) return;
+          void writeCursor(threadID, event.message_id);
           const persisted: IMessage = {
             _id: event.message_id,
             text: event.body ?? '',
@@ -136,7 +141,7 @@ export default function ChatScreen({
           break;
       }
     },
-    [user?.id],
+    [user?.id, threadID],
   );
 
   useEffect(() => {
@@ -144,7 +149,7 @@ export default function ChatScreen({
     const socket = new ChatSocket(threadID, () => tokenRef.current, {
       onEvent,
       onStatus,
-    });
+    }, () => readCursor(threadID));
     socketRef.current = socket;
     void socket.connect();
     return () => {
