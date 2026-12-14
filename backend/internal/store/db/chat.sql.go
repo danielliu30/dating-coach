@@ -181,6 +181,23 @@ func (q *Queries) GetActiveThreadForPair(ctx context.Context, arg GetActiveThrea
 	return i, err
 }
 
+const getChatMessage = `-- name: GetChatMessage :one
+SELECT id, thread_id, sender_id, body, created_at FROM chat_messages WHERE id = $1
+`
+
+func (q *Queries) GetChatMessage(ctx context.Context, id uuid.UUID) (ChatMessage, error) {
+	row := q.db.QueryRow(ctx, getChatMessage, id)
+	var i ChatMessage
+	err := row.Scan(
+		&i.ID,
+		&i.ThreadID,
+		&i.SenderID,
+		&i.Body,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getChatThread = `-- name: GetChatThread :one
 SELECT id, user_id, coach_id, session_id, status, created_at, last_message_at, kind, crew_id FROM chat_threads WHERE id = $1
 `
@@ -250,6 +267,54 @@ type ListChatMessagesParams struct {
 
 func (q *Queries) ListChatMessages(ctx context.Context, arg ListChatMessagesParams) ([]ChatMessage, error) {
 	rows, err := q.db.Query(ctx, listChatMessages, arg.ThreadID, arg.Limit, arg.Offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ChatMessage{}
+	for rows.Next() {
+		var i ChatMessage
+		if err := rows.Scan(
+			&i.ID,
+			&i.ThreadID,
+			&i.SenderID,
+			&i.Body,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listChatMessagesAfter = `-- name: ListChatMessagesAfter :many
+SELECT id, thread_id, sender_id, body, created_at FROM chat_messages
+WHERE thread_id = $1
+  AND (created_at > $2 OR (created_at = $2 AND id > $3))
+ORDER BY created_at DESC, id DESC
+LIMIT $4
+`
+
+type ListChatMessagesAfterParams struct {
+	ThreadID  uuid.UUID `json:"thread_id"`
+	CreatedAt time.Time `json:"created_at"`
+	ID        uuid.UUID `json:"id"`
+	Limit     int32     `json:"limit"`
+}
+
+// Resume cursor: messages strictly newer than the (created_at, id) pair the
+// since message resolved to, newest first like ListChatMessages.
+func (q *Queries) ListChatMessagesAfter(ctx context.Context, arg ListChatMessagesAfterParams) ([]ChatMessage, error) {
+	rows, err := q.db.Query(ctx, listChatMessagesAfter,
+		arg.ThreadID,
+		arg.CreatedAt,
+		arg.ID,
+		arg.Limit,
+	)
 	if err != nil {
 		return nil, err
 	}
