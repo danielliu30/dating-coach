@@ -117,11 +117,12 @@ type Conversation struct {
 }
 
 type Crew struct {
-	ID          uuid.UUID  `json:"id"`
-	Status      string     `json:"status"`
-	FormedAt    *time.Time `json:"formed_at"`
-	DissolvedAt *time.Time `json:"dissolved_at"`
-	CreatedAt   time.Time  `json:"created_at"`
+	ID            uuid.UUID  `json:"id"`
+	Status        string     `json:"status"`
+	FormedAt      *time.Time `json:"formed_at"`
+	DissolvedAt   *time.Time `json:"dissolved_at"`
+	CreatedAt     time.Time  `json:"created_at"`
+	LastCheckinAt *time.Time `json:"last_checkin_at"`
 }
 
 type CrewMatch struct {

@@ -157,3 +157,72 @@ func TestCrewMatchCandidatesFilters(t *testing.T) {
 	}
 	t.Fatal("eligible opted-in user missing from candidates")
 }
+
+// TestCrewCheckinQueries exercises the weekly check-in reads/writes: due
+// filtering on last_checkin_at, member goal collection, and the stamp that
+// makes a replayed pass skip the crew.
+func TestCrewCheckinQueries(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	q := New(pool)
+
+	member := crewTestUser(t, q, pool, []string{"agency", "feedback"}, true)
+	other := crewTestUser(t, q, pool, []string{"support"}, true)
+
+	crew, err := q.CreateCrew(ctx)
+	if err != nil {
+		t.Fatalf("create crew: %v", err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE crews SET status = 'active' WHERE id = $1", crew.ID); err != nil {
+		t.Fatalf("activate crew: %v", err)
+	}
+	for _, u := range []User{member, other} {
+		if err := q.AddCrewMember(ctx, AddCrewMemberParams{
+			CrewID: crew.ID, UserID: u.ID, Status: "active",
+		}); err != nil {
+			t.Fatalf("add member: %v", err)
+		}
+	}
+
+	// Never checked in -> due.
+	due, err := q.ListCrewsDueForCheckin(ctx, 6)
+	if err != nil {
+		t.Fatalf("list due: %v", err)
+	}
+	found := false
+	for _, id := range due {
+		if id == crew.ID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("fresh active crew missing from due list")
+	}
+
+	goals, err := q.ListActiveCrewMemberGoals(ctx, crew.ID)
+	if err != nil || len(goals) != 2 {
+		t.Fatalf("member goals = %+v, err %v", goals, err)
+	}
+
+	if err := q.MarkCrewCheckin(ctx, crew.ID); err != nil {
+		t.Fatalf("mark check-in: %v", err)
+	}
+	// Just stamped -> no longer due inside the interval window.
+	due, err = q.ListCrewsDueForCheckin(ctx, 6)
+	if err != nil {
+		t.Fatalf("list due after stamp: %v", err)
+	}
+	for _, id := range due {
+		if id == crew.ID {
+			t.Fatal("stamped crew still due")
+		}
+	}
+}

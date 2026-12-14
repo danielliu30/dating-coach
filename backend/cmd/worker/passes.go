@@ -31,6 +31,16 @@ func crewMatchPass(ctx context.Context, store crew.MatchStore, cfg crew.MatchCon
 	return n, err
 }
 
+func crewCheckinPass(ctx context.Context, store crew.CheckinStore, pusher crew.Pusher) (int, error) {
+	n, err := crew.CheckinRun(ctx, store, pusher)
+	if err != nil {
+		slog.Error("crew check-in", "error", err)
+	} else if n > 0 {
+		slog.Info("sent crew check-ins", "crews", n)
+	}
+	return n, err
+}
+
 func expireBookingsPass(ctx context.Context, svc *coaching.Service) (int, error) {
 	n, err := svc.ExpirePending(ctx)
 	if err != nil {

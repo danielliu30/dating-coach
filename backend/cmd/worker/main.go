@@ -162,6 +162,13 @@ func run() error {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		consume(ctx, "crew check-in", func(ctx context.Context) error {
+			return crewCheckin(ctx, pg.Queries, notifier)
+		})
+	}()
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
 		consume(ctx, "revocation replay", func(ctx context.Context) error {
 			return denylist.WatchDurableRevocations(ctx, pg.Queries, auth.RevocationReplayPeriod)
 		})
@@ -197,6 +204,9 @@ const (
 	// Crews match nightly; the first tick lands a day after boot, matching the
 	// scheduler cadence used against the /tasks endpoint.
 	crewMatchInterval = 24 * time.Hour
+	// Check-ins tick daily against a 6-day due window, so each crew is
+	// prompted about once a week regardless of when it formed.
+	crewCheckinInterval = 24 * time.Hour
 )
 
 // consume runs one consumer for the life of ctx, restarting it with exponential
@@ -329,6 +339,21 @@ func crewMatch(ctx context.Context, store crew.MatchStore, cfg crew.MatchConfig)
 			return nil
 		case <-ticker.C:
 			_, _ = crewMatchPass(ctx, store, cfg)
+		}
+	}
+}
+
+// crewCheckin ticks daily; the due-crew query paces prompts to roughly one
+// per week per crew, so the cadence here only controls discovery latency.
+func crewCheckin(ctx context.Context, store crew.CheckinStore, pusher crew.Pusher) error {
+	ticker := time.NewTicker(crewCheckinInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+			_, _ = crewCheckinPass(ctx, store, pusher)
 		}
 	}
 }

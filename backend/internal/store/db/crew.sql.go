@@ -66,7 +66,7 @@ func (q *Queries) CountOpenCrewReports(ctx context.Context, crewID uuid.UUID) (i
 }
 
 const createCrew = `-- name: CreateCrew :one
-INSERT INTO crews (status) VALUES ('forming') RETURNING id, status, formed_at, dissolved_at, created_at
+INSERT INTO crews (status) VALUES ('forming') RETURNING id, status, formed_at, dissolved_at, created_at, last_checkin_at
 `
 
 func (q *Queries) CreateCrew(ctx context.Context) (Crew, error) {
@@ -78,6 +78,7 @@ func (q *Queries) CreateCrew(ctx context.Context) (Crew, error) {
 		&i.FormedAt,
 		&i.DissolvedAt,
 		&i.CreatedAt,
+		&i.LastCheckinAt,
 	)
 	return i, err
 }
@@ -116,7 +117,7 @@ func (q *Queries) CreateCrewReport(ctx context.Context, arg CreateCrewReportPara
 }
 
 const getCrew = `-- name: GetCrew :one
-SELECT id, status, formed_at, dissolved_at, created_at FROM crews WHERE id = $1
+SELECT id, status, formed_at, dissolved_at, created_at, last_checkin_at FROM crews WHERE id = $1
 `
 
 func (q *Queries) GetCrew(ctx context.Context, id uuid.UUID) (Crew, error) {
@@ -128,6 +129,7 @@ func (q *Queries) GetCrew(ctx context.Context, id uuid.UUID) (Crew, error) {
 		&i.FormedAt,
 		&i.DissolvedAt,
 		&i.CreatedAt,
+		&i.LastCheckinAt,
 	)
 	return i, err
 }
@@ -200,6 +202,40 @@ func (q *Queries) LeaveCrew(ctx context.Context, arg LeaveCrewParams) (CrewMembe
 		&i.JoinedAt,
 	)
 	return i, err
+}
+
+const listActiveCrewMemberGoals = `-- name: ListActiveCrewMemberGoals :many
+SELECT m.user_id, u.coaching_goals
+FROM crew_members m
+JOIN users u ON u.id = m.user_id
+WHERE m.crew_id = $1 AND m.status = 'active'
+`
+
+type ListActiveCrewMemberGoalsRow struct {
+	UserID        uuid.UUID `json:"user_id"`
+	CoachingGoals []string  `json:"coaching_goals"`
+}
+
+// Active members' declared goals for one crew; the check-in prompt rotates
+// through the union of these.
+func (q *Queries) ListActiveCrewMemberGoals(ctx context.Context, crewID uuid.UUID) ([]ListActiveCrewMemberGoalsRow, error) {
+	rows, err := q.db.Query(ctx, listActiveCrewMemberGoals, crewID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActiveCrewMemberGoalsRow{}
+	for rows.Next() {
+		var i ListActiveCrewMemberGoalsRow
+		if err := rows.Scan(&i.UserID, &i.CoachingGoals); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listCrewMatchCandidates = `-- name: ListCrewMatchCandidates :many
@@ -355,8 +391,37 @@ func (q *Queries) ListCrewReports(ctx context.Context, arg ListCrewReportsParams
 	return items, nil
 }
 
+const listCrewsDueForCheckin = `-- name: ListCrewsDueForCheckin :many
+SELECT id FROM crews
+WHERE status = 'active'
+  AND (last_checkin_at IS NULL OR last_checkin_at < now() - make_interval(days => $1::int))
+ORDER BY id
+`
+
+// Active crews whose last prompt is older than the check-in interval (or
+// never sent); the stamp written by MarkCrewCheckin makes replays skip them.
+func (q *Queries) ListCrewsDueForCheckin(ctx context.Context, intervalDays int32) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listCrewsDueForCheckin, intervalDays)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCrewsForUser = `-- name: ListCrewsForUser :many
-SELECT c.id, c.status, c.formed_at, c.dissolved_at, c.created_at, m.status AS member_status
+SELECT c.id, c.status, c.formed_at, c.dissolved_at, c.created_at, c.last_checkin_at, m.status AS member_status
 FROM crews c
 JOIN crew_members m ON m.crew_id = c.id
 WHERE m.user_id = $1 AND m.status IN ('invited', 'active')
@@ -365,12 +430,13 @@ ORDER BY c.created_at DESC
 `
 
 type ListCrewsForUserRow struct {
-	ID           uuid.UUID  `json:"id"`
-	Status       string     `json:"status"`
-	FormedAt     *time.Time `json:"formed_at"`
-	DissolvedAt  *time.Time `json:"dissolved_at"`
-	CreatedAt    time.Time  `json:"created_at"`
-	MemberStatus string     `json:"member_status"`
+	ID            uuid.UUID  `json:"id"`
+	Status        string     `json:"status"`
+	FormedAt      *time.Time `json:"formed_at"`
+	DissolvedAt   *time.Time `json:"dissolved_at"`
+	CreatedAt     time.Time  `json:"created_at"`
+	LastCheckinAt *time.Time `json:"last_checkin_at"`
+	MemberStatus  string     `json:"member_status"`
 }
 
 func (q *Queries) ListCrewsForUser(ctx context.Context, userID uuid.UUID) ([]ListCrewsForUserRow, error) {
@@ -388,6 +454,7 @@ func (q *Queries) ListCrewsForUser(ctx context.Context, userID uuid.UUID) ([]Lis
 			&i.FormedAt,
 			&i.DissolvedAt,
 			&i.CreatedAt,
+			&i.LastCheckinAt,
 			&i.MemberStatus,
 		); err != nil {
 			return nil, err
@@ -401,7 +468,7 @@ func (q *Queries) ListCrewsForUser(ctx context.Context, userID uuid.UUID) ([]Lis
 }
 
 const listPendingInvitesForUser = `-- name: ListPendingInvitesForUser :many
-SELECT c.id, c.status, c.formed_at, c.dissolved_at, c.created_at, m.invited_at AS member_invited_at
+SELECT c.id, c.status, c.formed_at, c.dissolved_at, c.created_at, c.last_checkin_at, m.invited_at AS member_invited_at
 FROM crews c
 JOIN crew_members m ON m.crew_id = c.id
 WHERE m.user_id = $1 AND m.status = 'invited' AND c.status = 'forming'
@@ -413,6 +480,7 @@ type ListPendingInvitesForUserRow struct {
 	FormedAt        *time.Time `json:"formed_at"`
 	DissolvedAt     *time.Time `json:"dissolved_at"`
 	CreatedAt       time.Time  `json:"created_at"`
+	LastCheckinAt   *time.Time `json:"last_checkin_at"`
 	MemberInvitedAt time.Time  `json:"member_invited_at"`
 }
 
@@ -431,6 +499,7 @@ func (q *Queries) ListPendingInvitesForUser(ctx context.Context, userID uuid.UUI
 			&i.FormedAt,
 			&i.DissolvedAt,
 			&i.CreatedAt,
+			&i.LastCheckinAt,
 			&i.MemberInvitedAt,
 		); err != nil {
 			return nil, err
@@ -472,6 +541,15 @@ func (q *Queries) ListRecentCrewMatchesForUser(ctx context.Context, userID uuid.
 		return nil, err
 	}
 	return items, nil
+}
+
+const markCrewCheckin = `-- name: MarkCrewCheckin :exec
+UPDATE crews SET last_checkin_at = now() WHERE id = $1
+`
+
+func (q *Queries) MarkCrewCheckin(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, markCrewCheckin, id)
+	return err
 }
 
 const recordCrewMatch = `-- name: RecordCrewMatch :exec
@@ -521,7 +599,7 @@ const setCrewStatus = `-- name: SetCrewStatus :one
 UPDATE crews SET status = $1::text,
     formed_at = CASE WHEN $1::text = 'active' THEN COALESCE(formed_at, now()) ELSE formed_at END,
     dissolved_at = CASE WHEN $1::text = 'dissolved' THEN COALESCE(dissolved_at, now()) ELSE dissolved_at END
-WHERE id = $2 RETURNING id, status, formed_at, dissolved_at, created_at
+WHERE id = $2 RETURNING id, status, formed_at, dissolved_at, created_at, last_checkin_at
 `
 
 type SetCrewStatusParams struct {
@@ -538,6 +616,7 @@ func (q *Queries) SetCrewStatus(ctx context.Context, arg SetCrewStatusParams) (C
 		&i.FormedAt,
 		&i.DissolvedAt,
 		&i.CreatedAt,
+		&i.LastCheckinAt,
 	)
 	return i, err
 }
