@@ -20,6 +20,7 @@ const baseUser: Profile = {
   phases_working_on: ['flirting'],
   dating_preferences: 'Something serious',
   coaching_goals: ['feedback'],
+  crew_opt_in: false,
 };
 
 type AuthStub = {
@@ -119,6 +120,7 @@ describe('AccountScreen dating profile', () => {
         phases_working_on: ['flirting'],
         dating_preferences: 'Someone outdoorsy',
         coaching_goals: ['feedback'],
+        crew_opt_in: false,
       }),
     );
     rerender(<AccountScreen />);
@@ -148,6 +150,32 @@ describe('AccountScreen dating profile', () => {
     fireEvent.press(chip('Agency'));
     expect(saveButton()).toBeEnabled();
     fireEvent.press(chip('Agency'));
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it('the crew opt-in chip enables Save and sends crew_opt_in', async () => {
+    const stub = authStub();
+    stub.updateDatingProfile.mockResolvedValue({ ...baseUser, crew_opt_in: true });
+    mount(stub);
+    const crewChip = chip('Match me with a crew');
+    expect(crewChip).not.toBeChecked();
+    fireEvent.press(crewChip);
+    expect(crewChip).toBeChecked();
+    expect(saveButton()).toBeEnabled();
+    fireEvent.press(saveButton());
+    await waitFor(() =>
+      expect(stub.updateDatingProfile).toHaveBeenCalledWith(
+        expect.objectContaining({ crew_opt_in: true, coaching_goals: ['feedback'] }),
+      ),
+    );
+  });
+
+  it('a snapshot without crew_opt_in refreshes before allowing edits', () => {
+    const { crew_opt_in: _omitted, ...legacy } = baseUser;
+    const stub = authStub(legacy);
+    mount(stub);
+    expect(stub.refresh).toHaveBeenCalledTimes(1);
+    expect(chip('Match me with a crew')).toBeDisabled();
     expect(saveButton()).toBeDisabled();
   });
 

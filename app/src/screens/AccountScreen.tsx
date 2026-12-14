@@ -61,12 +61,16 @@ export default function AccountScreen(): React.ReactElement {
   const savedWorking = user?.phases_working_on ?? [];
   const savedPreferences = user?.dating_preferences ?? '';
   const savedGoals = user?.coaching_goals ?? [];
+  const savedCrewOptIn = user?.crew_opt_in ?? false;
   // A snapshot from before dating_preferences or coaching_goals existed does
   // not say what the server holds, and the save below PATCHes every field, so
   // saving from it would blank the server's value. Re-fetch the profile first
   // and keep Save off until it lands.
   const preferencesUnknown =
-    user !== null && (user.dating_preferences === undefined || user.coaching_goals === undefined);
+    user !== null &&
+    (user.dating_preferences === undefined ||
+      user.coaching_goals === undefined ||
+      user.crew_opt_in === undefined);
   const [bootstrapFailed, setBootstrapFailed] = useState(false);
   const bootstrap = useCallback(() => {
     setBootstrapFailed(false);
@@ -81,6 +85,7 @@ export default function AccountScreen(): React.ReactElement {
   const [working, setWorking] = useState<DatingPhase[]>(savedWorking);
   const [preferences, setPreferences] = useState(savedPreferences);
   const [goals, setGoals] = useState<CoachingGoal[]>(savedGoals);
+  const [crewOptIn, setCrewOptIn] = useState(savedCrewOptIn);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<number | null>(null);
@@ -91,20 +96,30 @@ export default function AccountScreen(): React.ReactElement {
   // Drafts follow the saved profile only when its lists actually change (a
   // save, or an edit made elsewhere); a refresh that returns the same lists
   // leaves unsaved choices alone.
-  const savedKey = JSON.stringify([savedStyles, savedStrong, savedWorking, savedPreferences, savedGoals]);
+  const savedKey = JSON.stringify([
+    savedStyles,
+    savedStrong,
+    savedWorking,
+    savedPreferences,
+    savedGoals,
+    savedCrewOptIn,
+  ]);
   useEffect(() => {
-    const [nextStyles, nextStrong, nextWorking, nextPreferences, nextGoals] = JSON.parse(savedKey) as [
-      DatingStyle[],
-      DatingPhase[],
-      DatingPhase[],
-      string,
-      CoachingGoal[],
-    ];
+    const [nextStyles, nextStrong, nextWorking, nextPreferences, nextGoals, nextCrewOptIn] =
+      JSON.parse(savedKey) as [
+        DatingStyle[],
+        DatingPhase[],
+        DatingPhase[],
+        string,
+        CoachingGoal[],
+        boolean,
+      ];
     setStyles(nextStyles);
     setStrong(nextStrong);
     setWorking(nextWorking);
     setPreferences(nextPreferences);
     setGoals(nextGoals);
+    setCrewOptIn(nextCrewOptIn);
   }, [savedKey]);
 
   const dirty =
@@ -112,7 +127,8 @@ export default function AccountScreen(): React.ReactElement {
     !sameSet(strong, savedStrong) ||
     !sameSet(working, savedWorking) ||
     preferences.trim() !== savedPreferences ||
-    !sameSet(goals, savedGoals);
+    !sameSet(goals, savedGoals) ||
+    crewOptIn !== savedCrewOptIn;
 
   const standingOf = (phase: DatingPhase): PhaseStanding =>
     strong.includes(phase) ? 'strong' : working.includes(phase) ? 'working_on' : null;
@@ -140,6 +156,7 @@ export default function AccountScreen(): React.ReactElement {
         phases_working_on: working,
         dating_preferences: preferences.trim(),
         coaching_goals: goals,
+        crew_opt_in: crewOptIn,
       });
       setSavedAt(Date.now());
     } catch (err) {
@@ -307,6 +324,26 @@ export default function AccountScreen(): React.ReactElement {
             <Text style={[type.caption, local.goalCaption]}>{COACHING_GOAL_LABELS[goal].caption}</Text>
           </View>
         ))}
+      </View>
+
+      <View style={shared.card}>
+        <SectionHeader
+          title="Peer crew"
+          caption="Opt in to be matched with a few people at a similar point in their dating journey. Crews share a private group chat for reps and accountability - never your conversations or scores."
+          icon="people-outline"
+          hue="sky"
+        />
+        <View style={local.goalRow}>
+          <Chip
+            label="Match me with a crew"
+            selected={crewOptIn}
+            disabled={locked}
+            onPress={() => {
+              setSavedAt(null);
+              setCrewOptIn((prev) => !prev);
+            }}
+          />
+        </View>
       </View>
 
       <View style={shared.card}>
