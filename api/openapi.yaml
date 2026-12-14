@@ -937,6 +937,11 @@ paths:
           in: query
           required: true
           schema: { type: string }
+        - name: since
+          in: query
+          required: false
+          description: Newest chat_messages id the client already holds; the join history then carries only newer messages, falling back to the latest-page snapshot when the id does not resolve in this thread.
+          schema: { type: string, format: uuid }
       responses:
         '101': { description: Switching protocols — socket speaks the ChatEvent protocol. }
         '401': { $ref: '#/components/responses/Error' }

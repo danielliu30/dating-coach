@@ -131,6 +131,97 @@ func TestStartThreadRejectsSelfAndForeignSession(t *testing.T) {
 	}
 }
 
+// staggerMessages rewrites created_at so resume ordering is deterministic
+// regardless of how fast the sends landed.
+func staggerMessages(t *testing.T, f closedThreadFixture, ids []string) {
+	t.Helper()
+	ctx := context.Background()
+	for i, id := range ids {
+		if _, err := f.pool.Exec(ctx,
+			`UPDATE chat_messages SET created_at = now() - make_interval(secs => $2) WHERE id = $1`,
+			id, len(ids)-i); err != nil {
+			t.Fatalf("stagger message %s: %v", id, err)
+		}
+	}
+}
+
+func sendBodies(t *testing.T, f closedThreadFixture, bodies ...string) []string {
+	t.Helper()
+	ids := make([]string, 0, len(bodies))
+	for _, body := range bodies {
+		msg, err := f.svc.Send(context.Background(), f.threadID, f.client, body, "")
+		if err != nil {
+			t.Fatalf("send %q: %v", body, err)
+		}
+		ids = append(ids, msg.ID)
+	}
+	return ids
+}
+
+func TestResumeHistoryReturnsOnlyMessagesAfterCursor(t *testing.T) {
+	f := newClosedThreadFixture(t)
+	ids := sendBodies(t, f, "one", "two", "three")
+	staggerMessages(t, f, ids)
+
+	sinceID := uuid.MustParse(ids[0])
+	got, err := f.svc.ResumeHistory(context.Background(), f.threadID, f.client, sinceID, 50)
+	if err != nil {
+		t.Fatalf("ResumeHistory: %v", err)
+	}
+	// Newest first, like the join snapshot: "three" then "two", never "one".
+	if len(got) != 2 || got[0].Body != "three" || got[1].Body != "two" {
+		t.Fatalf("resume = %+v, want [three two]", got)
+	}
+}
+
+func TestResumeHistoryCursorAtNewestReturnsEmpty(t *testing.T) {
+	f := newClosedThreadFixture(t)
+	ids := sendBodies(t, f, "one", "two")
+	staggerMessages(t, f, ids)
+
+	got, err := f.svc.ResumeHistory(context.Background(), f.threadID, f.client, uuid.MustParse(ids[1]), 50)
+	if err != nil {
+		t.Fatalf("ResumeHistory: %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("resume after newest = %+v, want empty", got)
+	}
+}
+
+func TestResumeHistoryFallsBackForUnusableCursor(t *testing.T) {
+	f := newClosedThreadFixture(t)
+	ids := sendBodies(t, f, "one", "two", "three")
+	staggerMessages(t, f, ids)
+
+	// An unknown id and another thread's message both degrade to the snapshot.
+	other := newClosedThreadFixture(t)
+	otherIDs := sendBodies(t, other, "foreign")
+
+	for name, since := range map[string]uuid.UUID{
+		"unknown": uuid.New(),
+		"foreign": uuid.MustParse(otherIDs[0]),
+	} {
+		got, err := f.svc.ResumeHistory(context.Background(), f.threadID, f.client, since, 50)
+		if err != nil {
+			t.Fatalf("%s cursor: %v", name, err)
+		}
+		if len(got) != 3 {
+			t.Fatalf("%s cursor resume = %d messages, want the 3-message snapshot", name, len(got))
+		}
+	}
+}
+
+func TestResumeHistoryRequiresThreadAccess(t *testing.T) {
+	f := newClosedThreadFixture(t)
+	ids := sendBodies(t, f, "one")
+	staggerMessages(t, f, ids)
+
+	stranger := insertUser(t, f.pool, "user")
+	if _, err := f.svc.ResumeHistory(context.Background(), f.threadID, stranger, uuid.MustParse(ids[0]), 50); err == nil {
+		t.Fatal("ResumeHistory for a non-member succeeded")
+	}
+}
+
 func TestEchoEventCarriesClientID(t *testing.T) {
 	msg := Message{ID: "m1", ThreadID: "t1", SenderID: "u1", Body: "hi", CreatedAt: "2030-01-01T00:00:00Z"}
 
