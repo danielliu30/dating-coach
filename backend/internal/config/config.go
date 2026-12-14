@@ -75,6 +75,16 @@ type Config struct {
 	AnalysisRAGMaxDocChars     int
 	AnalysisRAGMaxContextChars int
 
+	// CrewMatch* tune the nightly peer-crew matcher (docs/community-crews.md):
+	// cosine-distance ceiling, crew size bounds, decline/rematch cooldowns and
+	// the analysis-history depth behind each journey vector.
+	CrewMatchMaxDistance         float64
+	CrewMatchMinSize             int
+	CrewMatchMaxSize             int
+	CrewMatchDeclineCooldownDays int
+	CrewMatchCooldownDays        int
+	CrewMatchHistoryLimit        int
+
 	// DeadLetterAlertPeriod is how often the worker reports the depth of the
 	// account-deletion dead-letter queue. It drives a ticker, so it must be
 	// positive.
@@ -208,6 +218,13 @@ func Load() (*Config, error) {
 		AnalysisRAGMaxDocChars:     envInt("ANALYSIS_RAG_MAX_DOC_CHARS", 12000),
 		AnalysisRAGMaxContextChars: envInt("ANALYSIS_RAG_MAX_CONTEXT_CHARS", 8000),
 
+		CrewMatchMaxDistance:         envFloat("CREW_MATCH_MAX_DISTANCE", 0.45),
+		CrewMatchMinSize:             envInt("CREW_MATCH_MIN_SIZE", 3),
+		CrewMatchMaxSize:             envInt("CREW_MATCH_MAX_SIZE", 5),
+		CrewMatchDeclineCooldownDays: envInt("CREW_MATCH_DECLINE_COOLDOWN_DAYS", 30),
+		CrewMatchCooldownDays:        envInt("CREW_MATCH_COOLDOWN_DAYS", 14),
+		CrewMatchHistoryLimit:        envInt("CREW_MATCH_HISTORY_LIMIT", 5),
+
 		DeadLetterAlertPeriod: envDuration("DEAD_LETTER_ALERT_PERIOD", time.Minute),
 
 		SMTPHost:       env("SMTP_HOST", ""),
@@ -255,6 +272,15 @@ func Load() (*Config, error) {
 	}
 	if cfg.AnalysisRAGMaxDistance <= 0 || cfg.AnalysisRAGMaxDistance > 2 {
 		bad = append(bad, "ANALYSIS_RAG_MAX_DISTANCE must be > 0 and <= 2")
+	}
+	if cfg.CrewMatchMinSize < 2 || cfg.CrewMatchMaxSize < cfg.CrewMatchMinSize || cfg.CrewMatchMaxSize > 10 {
+		bad = append(bad, "CREW_MATCH_MIN_SIZE/MAX_SIZE must satisfy 2 <= min <= max <= 10")
+	}
+	if cfg.CrewMatchMaxDistance <= 0 || cfg.CrewMatchMaxDistance > 2 {
+		bad = append(bad, "CREW_MATCH_MAX_DISTANCE must be > 0 and <= 2")
+	}
+	if cfg.CrewMatchHistoryLimit <= 0 {
+		bad = append(bad, "CREW_MATCH_HISTORY_LIMIT must be positive")
 	}
 	if cfg.AnalysisRAGMaxDocChars <= 0 {
 		bad = append(bad, "ANALYSIS_RAG_MAX_DOC_CHARS must be positive")
