@@ -289,7 +289,20 @@ func (h *Handler) websocket(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
-	if history, err := h.svc.History(ctx, threadID, principal.UserID, historyOnJoin, 0); err == nil {
+	// A reconnecting client sends the newest message id it holds as ?since= and
+	// gets only what arrived after it; anything unparseable or unresolvable
+	// falls back to the join snapshot inside ResumeHistory.
+	var history []Message
+	var histErr error
+	if raw := r.URL.Query().Get("since"); raw != "" {
+		if sinceID, err := uuid.Parse(raw); err == nil {
+			history, histErr = h.svc.ResumeHistory(ctx, threadID, principal.UserID, sinceID, historyOnJoin)
+		}
+	}
+	if history == nil && histErr == nil {
+		history, histErr = h.svc.History(ctx, threadID, principal.UserID, historyOnJoin, 0)
+	}
+	if histErr == nil {
 		h.write(ctx, conn, Event{Type: EventHistory, ThreadID: threadID.String(), Messages: history})
 	}
 
