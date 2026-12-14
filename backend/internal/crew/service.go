@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -22,6 +23,7 @@ var (
 	ErrNoCrew       = errors.New("you are not in a crew")
 	ErrNotMember    = errors.New("you are not a member of this crew")
 	ErrNotInvited   = errors.New("no pending invite for this crew")
+	ErrNotFound     = errors.New("not found")
 	ErrInvalidInput = errors.New("invalid crew request")
 )
 
@@ -44,6 +46,10 @@ type Store interface {
 	GetActiveCrewThreadForCrew(ctx context.Context, crewID *uuid.UUID) (db.ChatThread, error)
 	CreateCrewChatThread(ctx context.Context, crewID *uuid.UUID) (db.ChatThread, error)
 	CloseCrewChatThreads(ctx context.Context, crewID *uuid.UUID) error
+	CreateCrewReport(ctx context.Context, arg db.CreateCrewReportParams) (db.CrewReport, error)
+	ListCrewReports(ctx context.Context, arg db.ListCrewReportsParams) ([]db.ListCrewReportsRow, error)
+	UpdateCrewReportStatus(ctx context.Context, arg db.UpdateCrewReportStatusParams) (db.CrewReport, error)
+	CountOpenCrewReports(ctx context.Context, crewID uuid.UUID) (int64, error)
 }
 
 // Member is one crew member as exposed to fellow members: identity and
@@ -238,6 +244,136 @@ func (s *Service) Leave(ctx context.Context, userID uuid.UUID) error {
 		}
 	}
 	return nil
+}
+
+// ReportView is a crew report as the admin queue sees it.
+type ReportView struct {
+	ID         uuid.UUID  `json:"id"`
+	CrewID     uuid.UUID  `json:"crew_id"`
+	ReporterID uuid.UUID  `json:"reporter_id"`
+	MessageID  *uuid.UUID `json:"message_id"`
+	Reason     string     `json:"reason"`
+	Status     string     `json:"status"`
+	CreatedAt  time.Time  `json:"created_at"`
+	CrewStatus string     `json:"crew_status"`
+}
+
+const (
+	maxReportReason = 1000
+	// Report resolutions an admin can apply; "reviewed" only marks the row.
+	resolutionReviewed  = "reviewed"
+	resolutionDismissed = "dismissed"
+	resolutionActioned  = "actioned"
+)
+
+// Report files a member report against their crew. The first report on an
+// active crew pauses it pending admin review; the reporter keeps access
+// because paused crews still satisfy the membership checks.
+func (s *Service) Report(ctx context.Context, userID, crewID uuid.UUID, reason string, messageID *uuid.UUID) (ReportView, error) {
+	reason = strings.TrimSpace(reason)
+	if reason == "" || len(reason) > maxReportReason {
+		return ReportView{}, ErrInvalidInput
+	}
+	membership, err := s.store.GetCrewMembership(ctx, db.GetCrewMembershipParams{CrewID: crewID, UserID: userID})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ReportView{}, ErrNotMember
+		}
+		return ReportView{}, err
+	}
+	if membership.Status != "active" {
+		return ReportView{}, ErrNotMember
+	}
+	report, err := s.store.CreateCrewReport(ctx, db.CreateCrewReportParams{
+		CrewID: crewID, ReporterID: userID, MessageID: messageID, Reason: reason,
+	})
+	if err != nil {
+		return ReportView{}, err
+	}
+	crew, err := s.store.GetCrew(ctx, crewID)
+	if err != nil {
+		return ReportView{}, err
+	}
+	if crew.Status == "active" {
+		if _, err := s.store.SetCrewStatus(ctx, db.SetCrewStatusParams{ID: crewID, Status: "paused"}); err != nil {
+			return ReportView{}, err
+		}
+		crew.Status = "paused"
+	}
+	return ReportView{
+		ID: report.ID, CrewID: report.CrewID, ReporterID: report.ReporterID,
+		MessageID: report.MessageID, Reason: report.Reason, Status: report.Status,
+		CreatedAt: report.CreatedAt, CrewStatus: crew.Status,
+	}, nil
+}
+
+// ListReports returns the admin review queue, optionally filtered by status.
+func (s *Service) ListReports(ctx context.Context, status *string, limit int32) ([]ReportView, error) {
+	rows, err := s.store.ListCrewReports(ctx, db.ListCrewReportsParams{Status: status, RowLimit: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ReportView, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, ReportView{
+			ID: row.ID, CrewID: row.CrewID, ReporterID: row.ReporterID,
+			MessageID: row.MessageID, Reason: row.Reason, Status: row.Status,
+			CreatedAt: row.CreatedAt, CrewStatus: row.CrewStatus,
+		})
+	}
+	return out, nil
+}
+
+// ResolveReport applies an admin resolution: reviewed only marks the row,
+// dismissed restores a paused crew once no open reports remain, and actioned
+// dissolves the crew and closes its chat threads.
+func (s *Service) ResolveReport(ctx context.Context, reportID uuid.UUID, resolution string) (ReportView, error) {
+	switch resolution {
+	case resolutionReviewed, resolutionDismissed, resolutionActioned:
+	default:
+		return ReportView{}, ErrInvalidInput
+	}
+	updated, err := s.store.UpdateCrewReportStatus(ctx, db.UpdateCrewReportStatusParams{ID: reportID, Status: resolution})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ReportView{}, ErrNotFound
+		}
+		return ReportView{}, err
+	}
+	crew, err := s.store.GetCrew(ctx, updated.CrewID)
+	if err != nil {
+		return ReportView{}, err
+	}
+	view := ReportView{
+		ID: updated.ID, CrewID: updated.CrewID, ReporterID: updated.ReporterID,
+		MessageID: updated.MessageID, Reason: updated.Reason, Status: updated.Status,
+		CreatedAt: updated.CreatedAt, CrewStatus: crew.Status,
+	}
+	switch resolution {
+	case resolutionDismissed:
+		open, err := s.store.CountOpenCrewReports(ctx, updated.CrewID)
+		if err != nil {
+			return ReportView{}, err
+		}
+		if open == 0 && crew.Status == "paused" {
+			restored, err := s.store.SetCrewStatus(ctx, db.SetCrewStatusParams{ID: updated.CrewID, Status: "active"})
+			if err != nil {
+				return ReportView{}, err
+			}
+			view.CrewStatus = restored.Status
+		}
+	case resolutionActioned:
+		if crew.Status != "dissolved" {
+			if _, err := s.store.SetCrewStatus(ctx, db.SetCrewStatusParams{ID: updated.CrewID, Status: "dissolved"}); err != nil {
+				return ReportView{}, err
+			}
+			view.CrewStatus = "dissolved"
+		}
+		if err := s.store.CloseCrewChatThreads(ctx, &updated.CrewID); err != nil {
+			slog.Warn("close crew threads failed", "error", err, "crew_id", updated.CrewID)
+		}
+	}
+	return view, nil
 }
 
 // Members lists the roster of a crew the caller belongs to. Membership in

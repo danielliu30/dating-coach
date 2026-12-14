@@ -10,6 +10,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/danielliu30/dating-coach/backend/internal/store/db"
+
 	"github.com/danielliu30/dating-coach/backend/internal/auth"
 )
 
@@ -87,5 +89,34 @@ func TestLeaveWithoutCrewIs404(t *testing.T) {
 	rec := serve(t, &stubStore{}, http.MethodPost, "/crew/leave", "", true)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", rec.Code)
+	}
+}
+
+func TestReportCreatesAndPauses(t *testing.T) {
+	crewID := uuid.New()
+	store := &stubStore{
+		membership: db.CrewMember{CrewID: crewID, UserID: uuid.New(), Status: "active"},
+		crew:       db.Crew{ID: crewID, Status: "active"},
+	}
+	rec := serve(t, store, http.MethodPost, "/crew/"+crewID.String()+"/report", `{"reason":"felt unsafe"}`, true)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d body %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"paused"`) {
+		t.Fatalf("body = %s", rec.Body.String())
+	}
+}
+
+func TestAdminResolveBadResolutionIs400(t *testing.T) {
+	h := NewHandler(NewService(&stubStore{}))
+	r := chi.NewRouter()
+	r.Mount("/admin/crew-reports", h.AdminRoutes())
+	req := httptest.NewRequest(http.MethodPost, "/admin/crew-reports/"+uuid.NewString()+"/resolve",
+		strings.NewReader(`{"resolution":"bogus"}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", rec.Code)
 	}
 }

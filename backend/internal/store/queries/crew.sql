@@ -112,3 +112,7 @@ LIMIT @row_limit;
 
 -- name: UpdateCrewReportStatus :one
 UPDATE crew_reports SET status = @status::text WHERE id = @id RETURNING *;
+
+-- name: CountOpenCrewReports :one
+SELECT count(*) FROM crew_reports
+WHERE crew_id = @crew_id AND status = 'open';
