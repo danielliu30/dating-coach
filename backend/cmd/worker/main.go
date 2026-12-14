@@ -17,6 +17,7 @@ import (
 	"github.com/danielliu30/dating-coach/backend/internal/auth"
 	"github.com/danielliu30/dating-coach/backend/internal/coaching"
 	"github.com/danielliu30/dating-coach/backend/internal/config"
+	"github.com/danielliu30/dating-coach/backend/internal/crew"
 	"github.com/danielliu30/dating-coach/backend/internal/notify"
 	"github.com/danielliu30/dating-coach/backend/internal/payments"
 	"github.com/danielliu30/dating-coach/backend/internal/store"
@@ -154,6 +155,13 @@ func run() error {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		consume(ctx, "crew matcher", func(ctx context.Context) error {
+			return crewMatch(ctx, pg.Queries, crewMatchConfig(cfg))
+		})
+	}()
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
 		consume(ctx, "revocation replay", func(ctx context.Context) error {
 			return denylist.WatchDurableRevocations(ctx, pg.Queries, auth.RevocationReplayPeriod)
 		})
@@ -186,6 +194,9 @@ const (
 	// Expired refresh tokens are only dead weight, so sweeping them hourly is
 	// frequent enough to keep the table bounded.
 	refreshTokenPurgeInterval = time.Hour
+	// Crews match nightly; the first tick lands a day after boot, matching the
+	// scheduler cadence used against the /tasks endpoint.
+	crewMatchInterval = 24 * time.Hour
 )
 
 // consume runs one consumer for the life of ctx, restarting it with exponential
@@ -301,6 +312,23 @@ func sweepPayments(ctx context.Context, svc *coaching.Service) error {
 			return nil
 		case <-ticker.C:
 			_, _ = sweepPaymentsPass(ctx, svc)
+		}
+	}
+}
+
+// crewMatch runs the peer-crew matcher every crewMatchInterval until ctx
+// ends - the local-RabbitMQ counterpart of the nightly /tasks/crew-match
+// call the scheduler makes against the Pub/Sub deployment. A failed pass is
+// logged and retried on the next tick.
+func crewMatch(ctx context.Context, store crew.MatchStore, cfg crew.MatchConfig) error {
+	ticker := time.NewTicker(crewMatchInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+			_, _ = crewMatchPass(ctx, store, cfg)
 		}
 	}
 }

@@ -6,7 +6,30 @@ import (
 	"time"
 
 	"github.com/danielliu30/dating-coach/backend/internal/coaching"
+	"github.com/danielliu30/dating-coach/backend/internal/config"
+	"github.com/danielliu30/dating-coach/backend/internal/crew"
 )
+
+func crewMatchConfig(cfg *config.Config) crew.MatchConfig {
+	return crew.MatchConfig{
+		MaxDistance:         cfg.CrewMatchMaxDistance,
+		MinSize:             cfg.CrewMatchMinSize,
+		MaxSize:             cfg.CrewMatchMaxSize,
+		DeclineCooldownDays: int32(cfg.CrewMatchDeclineCooldownDays),
+		MatchCooldownDays:   cfg.CrewMatchCooldownDays,
+		HistoryLimit:        int32(cfg.CrewMatchHistoryLimit),
+	}
+}
+
+func crewMatchPass(ctx context.Context, store crew.MatchStore, cfg crew.MatchConfig) (int, error) {
+	n, err := crew.MatchRun(ctx, store, cfg)
+	if err != nil {
+		slog.Error("crew match", "error", err)
+	} else if n > 0 {
+		slog.Info("formed crews", "count", n)
+	}
+	return n, err
+}
 
 func expireBookingsPass(ctx context.Context, svc *coaching.Service) (int, error) {
 	n, err := svc.ExpirePending(ctx)
