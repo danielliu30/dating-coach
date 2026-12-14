@@ -15,6 +15,7 @@ import CoachDetailScreen from '../screens/CoachDetailScreen';
 import CoachListScreen from '../screens/CoachListScreen';
 import CoachProfileScreen from '../screens/CoachProfileScreen';
 import MySessionsScreen from '../screens/MySessionsScreen';
+import NotificationsScreen from '../screens/NotificationsScreen';
 import SignInScreen from '../screens/SignInScreen';
 import ForgotPasswordScreen from '../screens/ForgotPasswordScreen';
 import SignUpScreen from '../screens/SignUpScreen';
@@ -108,6 +109,7 @@ function ChatsNavigator(): React.ReactElement {
     <ChatsStack.Navigator screenOptions={stackOptions}>
       <ChatsStack.Screen name="Threads" component={ThreadsScreen} options={{ headerShown: false }} />
       <ChatsStack.Screen name="Chat" component={ChatScreen} />
+      <ChatsStack.Screen name="Notifications" component={NotificationsScreen} options={{ title: 'Notifications' }} />
     </ChatsStack.Navigator>
   );
 }

@@ -1,11 +1,12 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React from 'react';
-import { FlatList, Text, View } from 'react-native';
+import { FlatList, Pressable, Text, View } from 'react-native';
 
 import { api } from '../api/client';
 import {
   Avatar,
   EmptyState,
+  IconDisc,
   ListCard,
   MetaRow,
   PageHeader,
@@ -44,6 +45,16 @@ export default function ThreadsScreen({
                   : 'Live chats with your coaches. Open a coach from the Coaches tab to start a new one.'
               }
               gradient="sky"
+              aside={
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Notifications"
+                  onPress={() => navigation.navigate('Notifications')}
+                  hitSlop={8}
+                >
+                  <IconDisc icon="notifications-outline" hue="rose" size={48} />
+                </Pressable>
+              }
             />
             {error ? <Text style={shared.error}>{error}</Text> : null}
             {loading && !data ? (

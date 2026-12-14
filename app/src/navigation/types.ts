@@ -15,6 +15,7 @@ export type CoachesStackParams = {
 export type ChatsStackParams = {
   Threads: undefined;
   Chat: { threadID: string; title: string };
+  Notifications: undefined;
 };
 
 export type AnalysisStackParams = {

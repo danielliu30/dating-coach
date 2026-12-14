@@ -2,6 +2,7 @@ import { API_BASE_URL, API_PREFIX } from '../config';
 import type {
   AnalysisImageInput,
   AnalysisResult,
+  AppNotification,
   AuthSession,
   AvailabilityWindow,
   ChatMessage,
@@ -469,6 +470,16 @@ export class ApiClient {
 
   closeThread(threadID: string) {
     return this.request<ChatThread>('POST', `/chat/threads/${threadID}/close`);
+  }
+
+  // --- notifications ---------------------------------------------------------
+
+  async notifications(limit = 50): Promise<AppNotification[]> {
+    const { notifications } = await this.request<{ notifications: AppNotification[] | null }>(
+      'GET',
+      `/notifications/?limit=${limit}`,
+    );
+    return notifications ?? [];
   }
 
   // --- conversation analysis ------------------------------------------------
