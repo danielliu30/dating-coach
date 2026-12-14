@@ -15,6 +15,8 @@ export interface Profile {
   dating_preferences: string;
   /** Coaching-brain pillars the user wants to improve on; each message analysis scores them. */
   coaching_goals: CoachingGoal[];
+  /** Opt-in to nightly peer-crew matching; absent on sessions persisted before the field existed. */
+  crew_opt_in?: boolean;
 }
 
 // Vocabularies mirror auth.DatingStyles / auth.DatingPhases in the backend.
@@ -55,10 +57,54 @@ export interface DatingProfileInput {
   /** Trimmed server-side and capped at MAX_DATING_PREFERENCES_LEN characters. */
   dating_preferences: string;
   coaching_goals: CoachingGoal[];
+  /** Tri-state like the backend: omitted preserves the stored value. */
+  crew_opt_in?: boolean;
 }
 
 // Mirrors auth.MaxDatingPreferencesLen in the backend.
 export const MAX_DATING_PREFERENCES_LEN = 2000;
+
+// --- crews -----------------------------------------------------------------
+
+/** One seat in a peer accountability crew; members never see each other's analyses. */
+export interface CrewMember {
+  user_id: string;
+  display_name: string;
+  coaching_goals: CoachingGoal[];
+  status: 'invited' | 'active';
+  joined_at?: string | null;
+}
+
+export type CrewStatus = 'forming' | 'active' | 'paused' | 'dissolved';
+
+export interface Crew {
+  id: string;
+  status: CrewStatus;
+  /** The caller's own seat status within this crew. */
+  member_status: 'invited' | 'active';
+  members: CrewMember[];
+}
+
+export interface CrewInvite {
+  id: string;
+  invited_at: string;
+}
+
+export interface CrewMe {
+  crews: Crew[];
+  pending_invites: CrewInvite[];
+}
+
+export interface CrewReport {
+  id: string;
+  crew_id: string;
+  reporter_id: string;
+  message_id?: string | null;
+  reason: string;
+  status: 'open' | 'reviewed' | 'actioned' | 'dismissed';
+  created_at: string;
+  crew_status: CrewStatus;
+}
 
 export interface AuthSession {
   token: string;

@@ -12,6 +12,9 @@ import type {
   ChatTranscribeResult,
   CoachingSession,
   Conversation,
+  CrewMember,
+  CrewMe,
+  CrewReport,
   DatingPhase,
   DatingProfileInput,
   ImageAnalysisDetail,
@@ -469,6 +472,39 @@ export class ApiClient {
 
   closeThread(threadID: string) {
     return this.request<ChatThread>('POST', `/chat/threads/${threadID}/close`);
+  }
+
+  // --- crews -----------------------------------------------------------------
+
+  crewMe() {
+    return this.request<CrewMe>('GET', '/crew/me');
+  }
+
+  async crewMembers(crewID: string): Promise<CrewMember[]> {
+    const { members } = await this.request<{ members: CrewMember[] | null }>(
+      'GET',
+      `/crew/${crewID}/members`,
+    );
+    return members ?? [];
+  }
+
+  respondCrewInvite(crewID: string, accept: boolean) {
+    return this.request<{ status: 'active' | 'declined' }>(
+      'POST',
+      `/crew/invites/${crewID}/respond`,
+      { accept },
+    );
+  }
+
+  reportCrew(crewID: string, reason: string, messageID?: string) {
+    return this.request<CrewReport>('POST', `/crew/${crewID}/report`, {
+      reason,
+      ...(messageID ? { message_id: messageID } : {}),
+    });
+  }
+
+  leaveCrew() {
+    return this.request<{ status: string }>('POST', '/crew/leave');
   }
 
   // --- conversation analysis ------------------------------------------------
