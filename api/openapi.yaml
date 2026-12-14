@@ -964,6 +964,29 @@ paths:
                     items: { $ref: '#/components/schemas/ChatThread' }
         '403': { $ref: '#/components/responses/Error' }
 
+  /api/v1/notifications/:
+    get:
+      tags: [notifications]
+      summary: The caller's notification feed, newest first (mounted router; both slash forms route here).
+      operationId: listNotifications
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200':
+          description: Notifications.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  notifications:
+                    type: array
+                    items: { $ref: '#/components/schemas/Notification' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+
   /api/v1/crew/me:
     get:
       tags: [crew]
@@ -1944,6 +1967,16 @@ components:
         pending_invites:
           type: array
           items: { $ref: '#/components/schemas/CrewInvite' }
+
+    Notification:
+      type: object
+      required: [id, kind, payload, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, description: Producer-defined kind, e.g. analysis_ready, crew_invite, crew_checkin. }
+        payload: { type: object, additionalProperties: true, description: Kind-specific JSON owned by the producer. }
+        sent_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
 
     ImageAnalysisSummary:
       type: object
