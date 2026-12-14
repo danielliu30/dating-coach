@@ -55,6 +55,8 @@ export class ChatSocket {
     private readonly threadID: string,
     private readonly token: () => string | null,
     private readonly handlers: Handlers,
+    /** Resolves the thread's resume cursor (newest applied message id); failures degrade to a snapshot join. */
+    private readonly since?: () => Promise<string | null>,
   ) {}
 
   async connect(): Promise<void> {
@@ -83,7 +85,10 @@ export class ChatSocket {
     }
     if (this.closed) return;
 
-    const socket = new WebSocket(wsURL(`/chat/threads/${this.threadID}/ws`, ticket));
+    const cursor = this.since ? await this.since().catch(() => null) : null;
+    if (this.closed) return;
+
+    const socket = new WebSocket(wsURL(`/chat/threads/${this.threadID}/ws`, ticket, cursor));
     this.socket = socket;
 
     socket.onopen = () => {

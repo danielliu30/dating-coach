@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import React from 'react';
 
 import type { ChatEvent } from '../api/types';
+import { readCursor, writeCursor } from '../state/chatCursors';
 import ChatScreen from './ChatScreen';
 
 interface Handlers {
@@ -9,7 +10,12 @@ interface Handlers {
   onStatus?: (status: 'connecting' | 'open' | 'closed') => void;
 }
 
-const mockSockets: { threadID: string; handlers: Handlers; send: jest.Mock }[] = [];
+const mockSockets: {
+  threadID: string;
+  handlers: Handlers;
+  since?: () => Promise<string | null>;
+  send: jest.Mock;
+}[] = [];
 
 type Msg = { _id: string | number; text: string; createdAt: Date; pending?: boolean; user: { _id: string } };
 
@@ -60,11 +66,18 @@ jest.mock('react-native-gifted-chat', () => {
 });
 
 jest.mock('../api/socket', () => ({
-  ChatSocket: jest.fn().mockImplementation((threadID: string, _token: () => string | null, handlers: Handlers) => {
-    const socket = { threadID, handlers, send: jest.fn(), typing: jest.fn(), connect: jest.fn(), close: jest.fn() };
-    mockSockets.push(socket);
-    return socket;
-  }),
+  ChatSocket: jest.fn().mockImplementation(
+    (threadID: string, _token: () => string | null, handlers: Handlers, since?: () => Promise<string | null>) => {
+      const socket = { threadID, handlers, since, send: jest.fn(), typing: jest.fn(), connect: jest.fn(), close: jest.fn() };
+      mockSockets.push(socket);
+      return socket;
+    },
+  ),
+}));
+
+jest.mock('../state/chatCursors', () => ({
+  readCursor: jest.fn(),
+  writeCursor: jest.fn(),
 }));
 
 jest.mock('../state/auth', () => ({
@@ -329,5 +342,52 @@ describe('ChatScreen optimistic sending', () => {
 
     expect(screen.getAllByText('hello')).toHaveLength(2);
     expect(screen.getAllByTestId('pending')).toHaveLength(1);
+  });
+});
+
+describe('ChatScreen resume cursor', () => {
+  const mockedRead = readCursor as jest.Mock;
+  const mockedWrite = writeCursor as jest.Mock;
+
+  beforeEach(() => {
+    mockSockets.length = 0;
+    jest.clearAllMocks();
+    mockedRead.mockResolvedValue('cursor-1');
+    mockedWrite.mockResolvedValue(undefined);
+  });
+
+  it('hands the socket a provider that resolves the stored cursor', async () => {
+    mount();
+    await waitFor(() => expect(mockSockets).toHaveLength(1));
+
+    expect(latest().since).toBeDefined();
+    await expect(latest().since!()).resolves.toBe('cursor-1');
+    expect(mockedRead).toHaveBeenCalledWith('th1');
+  });
+
+  it('records applied message ids as the cursor, snapshot head included', async () => {
+    mount();
+    await waitFor(() => expect(mockSockets).toHaveLength(1));
+
+    act(() => {
+      latest().handlers.onEvent({
+        type: 'history',
+        messages: [
+          { id: 'srv-3', thread_id: 'th1', sender_id: 'coach', body: 'newest', created_at: '2030-01-03T00:00:00Z' },
+          { id: 'srv-2', thread_id: 'th1', sender_id: 'me', body: 'older', created_at: '2030-01-02T00:00:00Z' },
+        ],
+      });
+      latest().handlers.onEvent({
+        type: 'message',
+        message_id: 'srv-4',
+        sender_id: 'coach',
+        body: 'live',
+        created_at: '2030-01-04T00:00:00Z',
+      });
+    });
+
+    expect(mockedWrite).toHaveBeenCalledWith('th1', 'srv-3');
+    expect(mockedWrite).toHaveBeenCalledWith('th1', 'srv-4');
+    expect(mockedWrite).not.toHaveBeenCalledWith('th1', 'srv-2');
   });
 });

@@ -40,7 +40,8 @@ export const GOOGLE_CLIENT_ID: string = (process.env.EXPO_PUBLIC_GOOGLE_CLIENT_I
  * POST /auth/ws-ticket rather than the access token, so the JWT never appears
  * in a URL (and therefore never in an access log).
  */
-export function wsURL(path: string, ticket: string): string {
+export function wsURL(path: string, ticket: string, since?: string | null): string {
   const base = API_BASE_URL.replace(/^http/, 'ws');
-  return `${base}${API_PREFIX}${path}?ticket=${encodeURIComponent(ticket)}`;
+  const cursor = since ? `&since=${encodeURIComponent(since)}` : '';
+  return `${base}${API_PREFIX}${path}?ticket=${encodeURIComponent(ticket)}${cursor}`;
 }
