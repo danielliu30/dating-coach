@@ -220,8 +220,13 @@ export interface CoachingSession {
 
 export interface ChatThread {
   id: string;
-  user_id: string;
-  coach_id: string;
+  kind: 'dm' | 'crew';
+  /** DM threads only; absent on crew threads. */
+  user_id?: string;
+  /** DM threads only; absent on crew threads. */
+  coach_id?: string;
+  /** Crew threads only. */
+  crew_id?: string;
   session_id?: string;
   counterpart_name?: string;
   status: 'active' | 'closed';
