@@ -262,6 +262,37 @@ func (s *Service) History(ctx context.Context, threadID, actorID uuid.UUID, limi
 	if err != nil {
 		return nil, fmt.Errorf("list messages: %w", err)
 	}
+	return messageViews(rows), nil
+}
+
+// ResumeHistory returns the messages newer than the client's cursor, for a
+// socket joining with ?since=<message id>. A since id that does not resolve to
+// a message in this thread — unknown, deleted, or another thread's — falls
+// back to the newest page, the same snapshot a cursorless join gets.
+func (s *Service) ResumeHistory(ctx context.Context, threadID, actorID, sinceID uuid.UUID, limit int32) ([]Message, error) {
+	if _, err := s.Thread(ctx, threadID, actorID); err != nil {
+		return nil, err
+	}
+	if since, err := s.queries.GetChatMessage(ctx, sinceID); err == nil && since.ThreadID == threadID {
+		rows, err := s.queries.ListChatMessagesAfter(ctx, db.ListChatMessagesAfterParams{
+			ThreadID:  threadID,
+			CreatedAt: since.CreatedAt,
+			ID:        since.ID,
+			Limit:     limit,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("list messages after cursor: %w", err)
+		}
+		return messageViews(rows), nil
+	}
+	rows, err := s.queries.ListChatMessages(ctx, db.ListChatMessagesParams{ThreadID: threadID, Limit: limit})
+	if err != nil {
+		return nil, fmt.Errorf("list messages: %w", err)
+	}
+	return messageViews(rows), nil
+}
+
+func messageViews(rows []db.ChatMessage) []Message {
 	out := make([]Message, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, Message{
@@ -272,7 +303,7 @@ func (s *Service) History(ctx context.Context, threadID, actorID uuid.UUID, limi
 			CreatedAt: row.CreatedAt.UTC().Format(time.RFC3339),
 		})
 	}
-	return out, nil
+	return out
 }
 
 // Send persists a message and broadcasts it to the thread. clientID, when

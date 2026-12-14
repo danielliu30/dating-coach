@@ -51,6 +51,18 @@ WHERE thread_id = $1
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $3;
 
+-- name: GetChatMessage :one
+SELECT * FROM chat_messages WHERE id = $1;
+
+-- name: ListChatMessagesAfter :many
+-- Resume cursor: messages strictly newer than the (created_at, id) pair the
+-- since message resolved to, newest first like ListChatMessages.
+SELECT * FROM chat_messages
+WHERE thread_id = $1
+  AND (created_at > $2 OR (created_at = $2 AND id > $3))
+ORDER BY created_at DESC, id DESC
+LIMIT $4;
+
 -- name: GetCoachApprovalStatus :one
 -- The coach's admin review state; no row when the user has no coach profile.
 SELECT approval_status FROM coaches WHERE user_id = $1;
