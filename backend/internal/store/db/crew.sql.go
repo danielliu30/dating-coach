@@ -53,6 +53,18 @@ func (q *Queries) CountActiveCrewMembers(ctx context.Context, crewID uuid.UUID) 
 	return count, err
 }
 
+const countOpenCrewReports = `-- name: CountOpenCrewReports :one
+SELECT count(*) FROM crew_reports
+WHERE crew_id = $1 AND status = 'open'
+`
+
+func (q *Queries) CountOpenCrewReports(ctx context.Context, crewID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countOpenCrewReports, crewID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createCrew = `-- name: CreateCrew :one
 INSERT INTO crews (status) VALUES ('forming') RETURNING id, status, formed_at, dissolved_at, created_at
 `

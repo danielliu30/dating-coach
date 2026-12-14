@@ -1027,6 +1027,33 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
 
+  /api/v1/crew/{crewID}/report:
+    post:
+      tags: [crew]
+      summary: Report a crew member concern; pauses the crew for admin review.
+      operationId: reportCrew
+      parameters:
+        - $ref: '#/components/parameters/CrewID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, maxLength: 1000 }
+                message_id: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Report filed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CrewReport' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
   /api/v1/crew/leave:
     post:
       tags: [crew]
@@ -1042,6 +1069,62 @@ paths:
                 properties:
                   status: { type: string, example: left }
         '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/v1/admin/crew-reports/:
+    get:
+      tags: [admin, crew]
+      summary: Crew report review queue (mounted router; both slash forms route here).
+      operationId: listCrewReports
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [open, reviewed, actioned, dismissed] }
+        - name: limit
+          in: query
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Reports.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reports:
+                    type: array
+                    items: { $ref: '#/components/schemas/CrewReport' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/v1/admin/crew-reports/{reportID}/resolve:
+    post:
+      tags: [admin, crew]
+      summary: Resolve a crew report (reviewed | dismissed | actioned).
+      operationId: resolveCrewReport
+      parameters:
+        - name: reportID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resolution]
+              properties:
+                resolution: { type: string, enum: [reviewed, dismissed, actioned] }
+      responses:
+        '200':
+          description: Updated report.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CrewReport' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
 
   /api/v1/analysis/conversations:
@@ -1837,6 +1920,19 @@ components:
       properties:
         id: { type: string, format: uuid }
         invited_at: { type: string, format: date-time }
+
+    CrewReport:
+      type: object
+      required: [id, crew_id, reporter_id, reason, status, created_at, crew_status]
+      properties:
+        id: { type: string, format: uuid }
+        crew_id: { type: string, format: uuid }
+        reporter_id: { type: string, format: uuid }
+        message_id: { type: string, format: uuid, nullable: true }
+        reason: { type: string }
+        status: { type: string, enum: [open, reviewed, actioned, dismissed] }
+        created_at: { type: string, format: date-time }
+        crew_status: { type: string, enum: [forming, active, paused, dissolved] }
 
     CrewMe:
       type: object

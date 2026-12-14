@@ -32,6 +32,16 @@ func (h *Handler) Routes() http.Handler {
 	r.Get("/{crewID}/members", h.members)
 	r.Post("/invites/{crewID}/respond", h.respond)
 	r.Post("/leave", h.leave)
+	r.Post("/{crewID}/report", h.report)
+	return r
+}
+
+// AdminRoutes mounts the report review queue; cmd/api wraps it in
+// auth.RequireAdmin like the coaching admin routes.
+func (h *Handler) AdminRoutes() http.Handler {
+	r := chi.NewRouter()
+	r.Get("/", h.adminListReports)
+	r.Post("/{reportID}/resolve", h.adminResolveReport)
 	return r
 }
 
@@ -55,7 +65,7 @@ func crewIDParam(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 
 func writeServiceError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
-	case errors.Is(err, ErrNoCrew), errors.Is(err, ErrNotMember):
+	case errors.Is(err, ErrNoCrew), errors.Is(err, ErrNotMember), errors.Is(err, ErrNotFound):
 		httpx.Error(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, ErrNotInvited):
 		httpx.Error(w, http.StatusConflict, err.Error())
@@ -137,4 +147,74 @@ func (h *Handler) leave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "left"})
+}
+
+// reportInput is the POST /crew/{crewID}/report body.
+type reportInput struct {
+	Reason    string     `json:"reason"`
+	MessageID *uuid.UUID `json:"message_id"`
+}
+
+// report serves POST /crew/{crewID}/report.
+func (h *Handler) report(w http.ResponseWriter, r *http.Request) {
+	userID, ok := principalUserID(w, r)
+	if !ok {
+		return
+	}
+	crewID, ok := crewIDParam(w, r)
+	if !ok {
+		return
+	}
+	var in reportInput
+	if err := httpx.Decode(r, &in); err != nil {
+		httpx.DecodeError(w, err)
+		return
+	}
+	view, err := h.svc.Report(r.Context(), userID, crewID, in.Reason, in.MessageID)
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, view)
+}
+
+// adminListReports serves GET /admin/crew-reports.
+func (h *Handler) adminListReports(w http.ResponseWriter, r *http.Request) {
+	status := r.URL.Query().Get("status")
+	var statusPtr *string
+	if status != "" {
+		statusPtr = &status
+	}
+	limit := int32(httpx.QueryInt(r, "limit", 50, 200))
+	reports, err := h.svc.ListReports(r.Context(), statusPtr, limit)
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"reports": reports})
+}
+
+// resolveInput is the POST /admin/crew-reports/{reportID}/resolve body.
+type resolveInput struct {
+	Resolution string `json:"resolution"`
+}
+
+// adminResolveReport serves POST /admin/crew-reports/{reportID}/resolve.
+func (h *Handler) adminResolveReport(w http.ResponseWriter, r *http.Request) {
+	reportID, err := uuid.Parse(chi.URLParam(r, "reportID"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "report_id must be a uuid")
+		return
+	}
+	var in resolveInput
+	if err := httpx.Decode(r, &in); err != nil {
+		httpx.DecodeError(w, err)
+		return
+	}
+	view, err := h.svc.ResolveReport(r.Context(), reportID, in.Resolution)
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, view)
 }
