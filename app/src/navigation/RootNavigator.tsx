@@ -10,6 +10,7 @@ import AccountScreen from '../screens/AccountScreen';
 import AnalysisHistoryScreen from '../screens/AnalysisHistoryScreen';
 import AnalysisResultScreen from '../screens/AnalysisResultScreen';
 import ChatScreen from '../screens/ChatScreen';
+import CrewsScreen from '../screens/CrewsScreen';
 import CoachDashboardScreen from '../screens/CoachDashboardScreen';
 import CoachDetailScreen from '../screens/CoachDetailScreen';
 import CoachListScreen from '../screens/CoachListScreen';
@@ -108,6 +109,7 @@ function ChatsNavigator(): React.ReactElement {
     <ChatsStack.Navigator screenOptions={stackOptions}>
       <ChatsStack.Screen name="Threads" component={ThreadsScreen} options={{ headerShown: false }} />
       <ChatsStack.Screen name="Chat" component={ChatScreen} />
+      <ChatsStack.Screen name="Crew" component={CrewsScreen} options={{ title: 'Your crew' }} />
     </ChatsStack.Navigator>
   );
 }

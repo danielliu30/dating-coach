@@ -1,4 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
+import type { NavigationProp } from '@react-navigation/native';
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -18,6 +20,7 @@ import { ProfileScoreCard } from '../components/ProfileScoreCard';
 import { PROFILE_SCORE_UI_ENABLED } from '../config';
 import { COACHING_GOAL_LABELS } from '../lib/coachingGoals';
 import { PHASE_LABELS, toggle } from '../lib/phases';
+import type { RootTabParams } from '../navigation/types';
 import { useAuth } from '../state/auth';
 import { colors, fonts, radii, shared, type } from '../theme';
 
@@ -49,6 +52,7 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
 
 export default function AccountScreen(): React.ReactElement {
   const { user, signOut, refresh, deleteAccount, updateDatingProfile } = useAuth();
+  const navigation = useNavigation<NavigationProp<RootTabParams>>();
   const [confirming, setConfirming] = useState(false);
   const [phrase, setPhrase] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -344,6 +348,12 @@ export default function AccountScreen(): React.ReactElement {
             }}
           />
         </View>
+        <Button
+          label="Your crew"
+          icon="people-outline"
+          variant="secondary"
+          onPress={() => navigation.navigate('Chats', { screen: 'Crew' })}
+        />
       </View>
 
       <View style={shared.card}>
