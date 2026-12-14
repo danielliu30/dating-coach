@@ -360,3 +360,12 @@ export interface ProbeResult {
 }
 
 export type Outcome = 'ghosted' | 'kept_talking' | 'number_exchanged' | 'date_set';
+
+/** One durable feed entry from GET /notifications/; payload's shape is owned by the producing kind. */
+export interface AppNotification {
+  id: string;
+  kind: string;
+  payload: Record<string, unknown>;
+  sent_at?: string | null;
+  created_at: string;
+}
