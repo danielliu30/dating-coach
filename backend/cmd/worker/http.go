@@ -155,6 +155,7 @@ func runHTTP(ctx context.Context, cfg *config.Config, q *db.Queries, a *analysis
 		"expire-bookings":      func(ctx context.Context) (any, error) { return expireBookingsPass(ctx, bookings) },
 		"replay-revocations":   func(ctx context.Context) (any, error) { return nil, deny.ReplayRevocations(ctx, q) },
 		"crew-match":           func(ctx context.Context) (any, error) { return crewMatchPass(ctx, q, crewMatchConfig(cfg)) },
+		"crew-checkin":         func(ctx context.Context) (any, error) { return crewCheckinPass(ctx, q, n) },
 	}
 	if payments {
 		tasks["sweep-payments"] = func(ctx context.Context) (any, error) { return sweepPaymentsPass(ctx, bookings) }

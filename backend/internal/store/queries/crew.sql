@@ -127,3 +127,22 @@ SELECT EXISTS (
     WHERE m.user_id = @user_id AND m.status = 'declined'
       AND m.invited_at > now() - make_interval(days => @cooldown_days::int)
 );
+
+-- name: ListCrewsDueForCheckin :many
+-- Active crews whose last prompt is older than the check-in interval (or
+-- never sent); the stamp written by MarkCrewCheckin makes replays skip them.
+SELECT id FROM crews
+WHERE status = 'active'
+  AND (last_checkin_at IS NULL OR last_checkin_at < now() - make_interval(days => @interval_days::int))
+ORDER BY id;
+
+-- name: ListActiveCrewMemberGoals :many
+-- Active members' declared goals for one crew; the check-in prompt rotates
+-- through the union of these.
+SELECT m.user_id, u.coaching_goals
+FROM crew_members m
+JOIN users u ON u.id = m.user_id
+WHERE m.crew_id = @crew_id AND m.status = 'active';
+
+-- name: MarkCrewCheckin :exec
+UPDATE crews SET last_checkin_at = now() WHERE id = @id;
