@@ -33,6 +33,16 @@ func (q *Queries) CloseChatThread(ctx context.Context, id uuid.UUID) (ChatThread
 	return i, err
 }
 
+const closeCrewChatThreads = `-- name: CloseCrewChatThreads :exec
+UPDATE chat_threads SET status = 'closed'
+WHERE crew_id = $1 AND kind = 'crew' AND status = 'active'
+`
+
+func (q *Queries) CloseCrewChatThreads(ctx context.Context, crewID *uuid.UUID) error {
+	_, err := q.db.Exec(ctx, closeCrewChatThreads, crewID)
+	return err
+}
+
 const createChatMessage = `-- name: CreateChatMessage :one
 INSERT INTO chat_messages (thread_id, sender_id, body)
 SELECT t.id, $1::uuid, $2::text
@@ -72,13 +82,61 @@ RETURNING id, user_id, coach_id, session_id, status, created_at, last_message_at
 `
 
 type CreateChatThreadParams struct {
-	UserID    uuid.UUID  `json:"user_id"`
-	CoachID   uuid.UUID  `json:"coach_id"`
+	UserID    *uuid.UUID `json:"user_id"`
+	CoachID   *uuid.UUID `json:"coach_id"`
 	SessionID *uuid.UUID `json:"session_id"`
 }
 
 func (q *Queries) CreateChatThread(ctx context.Context, arg CreateChatThreadParams) (ChatThread, error) {
 	row := q.db.QueryRow(ctx, createChatThread, arg.UserID, arg.CoachID, arg.SessionID)
+	var i ChatThread
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.CoachID,
+		&i.SessionID,
+		&i.Status,
+		&i.CreatedAt,
+		&i.LastMessageAt,
+		&i.Kind,
+		&i.CrewID,
+	)
+	return i, err
+}
+
+const createCrewChatThread = `-- name: CreateCrewChatThread :one
+INSERT INTO chat_threads (kind, crew_id)
+VALUES ('crew', $1)
+RETURNING id, user_id, coach_id, session_id, status, created_at, last_message_at, kind, crew_id
+`
+
+// Crew threads carry no DM pair; membership lives in crew_members and the
+// kind-conditional CHECK requires crew_id. The partial unique index makes a
+// second active thread for the same crew a 23505 the caller can reuse.
+func (q *Queries) CreateCrewChatThread(ctx context.Context, crewID *uuid.UUID) (ChatThread, error) {
+	row := q.db.QueryRow(ctx, createCrewChatThread, crewID)
+	var i ChatThread
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.CoachID,
+		&i.SessionID,
+		&i.Status,
+		&i.CreatedAt,
+		&i.LastMessageAt,
+		&i.Kind,
+		&i.CrewID,
+	)
+	return i, err
+}
+
+const getActiveCrewThreadForCrew = `-- name: GetActiveCrewThreadForCrew :one
+SELECT id, user_id, coach_id, session_id, status, created_at, last_message_at, kind, crew_id FROM chat_threads
+WHERE crew_id = $1 AND kind = 'crew' AND status = 'active'
+`
+
+func (q *Queries) GetActiveCrewThreadForCrew(ctx context.Context, crewID *uuid.UUID) (ChatThread, error) {
+	row := q.db.QueryRow(ctx, getActiveCrewThreadForCrew, crewID)
 	var i ChatThread
 	err := row.Scan(
 		&i.ID,
@@ -102,8 +160,8 @@ LIMIT 1
 `
 
 type GetActiveThreadForPairParams struct {
-	UserID  uuid.UUID `json:"user_id"`
-	CoachID uuid.UUID `json:"coach_id"`
+	UserID  *uuid.UUID `json:"user_id"`
+	CoachID *uuid.UUID `json:"coach_id"`
 }
 
 func (q *Queries) GetActiveThreadForPair(ctx context.Context, arg GetActiveThreadForPairParams) (ChatThread, error) {
@@ -156,6 +214,27 @@ func (q *Queries) GetCoachApprovalStatus(ctx context.Context, userID uuid.UUID) 
 	return approval_status, err
 }
 
+const isActiveCrewMember = `-- name: IsActiveCrewMember :one
+SELECT EXISTS (
+    SELECT 1 FROM crew_members m
+    JOIN crews c ON c.id = m.crew_id
+    WHERE m.crew_id = $1 AND m.user_id = $2 AND m.status = 'active'
+      AND c.status IN ('active', 'paused')
+)
+`
+
+type IsActiveCrewMemberParams struct {
+	CrewID uuid.UUID `json:"crew_id"`
+	UserID uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) IsActiveCrewMember(ctx context.Context, arg IsActiveCrewMemberParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isActiveCrewMember, arg.CrewID, arg.UserID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listChatMessages = `-- name: ListChatMessages :many
 SELECT id, thread_id, sender_id, body, created_at FROM chat_messages
 WHERE thread_id = $1
@@ -195,6 +274,61 @@ func (q *Queries) ListChatMessages(ctx context.Context, arg ListChatMessagesPara
 	return items, nil
 }
 
+const listCrewThreadsForUser = `-- name: ListCrewThreadsForUser :many
+SELECT t.id, t.user_id, t.coach_id, t.session_id, t.status, t.created_at, t.last_message_at, t.kind, t.crew_id, c.status AS crew_status
+FROM chat_threads t
+JOIN crew_members m ON m.crew_id = t.crew_id AND m.user_id = $1 AND m.status = 'active'
+JOIN crews c ON c.id = t.crew_id
+WHERE t.kind = 'crew' AND t.status = 'active'
+  AND c.status IN ('active', 'paused')
+ORDER BY t.last_message_at DESC
+`
+
+type ListCrewThreadsForUserRow struct {
+	ID            uuid.UUID  `json:"id"`
+	UserID        *uuid.UUID `json:"user_id"`
+	CoachID       *uuid.UUID `json:"coach_id"`
+	SessionID     *uuid.UUID `json:"session_id"`
+	Status        string     `json:"status"`
+	CreatedAt     time.Time  `json:"created_at"`
+	LastMessageAt time.Time  `json:"last_message_at"`
+	Kind          string     `json:"kind"`
+	CrewID        *uuid.UUID `json:"crew_id"`
+	CrewStatus    string     `json:"crew_status"`
+}
+
+// Crew threads the caller may open: active membership in a live crew.
+func (q *Queries) ListCrewThreadsForUser(ctx context.Context, userID uuid.UUID) ([]ListCrewThreadsForUserRow, error) {
+	rows, err := q.db.Query(ctx, listCrewThreadsForUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCrewThreadsForUserRow{}
+	for rows.Next() {
+		var i ListCrewThreadsForUserRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.CoachID,
+			&i.SessionID,
+			&i.Status,
+			&i.CreatedAt,
+			&i.LastMessageAt,
+			&i.Kind,
+			&i.CrewID,
+			&i.CrewStatus,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listThreadsForCoach = `-- name: ListThreadsForCoach :many
 SELECT t.id, t.user_id, t.coach_id, t.session_id, t.status, t.created_at, t.last_message_at, t.kind, t.crew_id, u.display_name AS counterpart_name
 FROM chat_threads t
@@ -205,14 +339,14 @@ ORDER BY t.last_message_at DESC
 `
 
 type ListThreadsForCoachParams struct {
-	CoachID uuid.UUID `json:"coach_id"`
-	Status  *string   `json:"status"`
+	CoachID *uuid.UUID `json:"coach_id"`
+	Status  *string    `json:"status"`
 }
 
 type ListThreadsForCoachRow struct {
 	ID              uuid.UUID  `json:"id"`
-	UserID          uuid.UUID  `json:"user_id"`
-	CoachID         uuid.UUID  `json:"coach_id"`
+	UserID          *uuid.UUID `json:"user_id"`
+	CoachID         *uuid.UUID `json:"coach_id"`
 	SessionID       *uuid.UUID `json:"session_id"`
 	Status          string     `json:"status"`
 	CreatedAt       time.Time  `json:"created_at"`
@@ -263,8 +397,8 @@ ORDER BY t.last_message_at DESC
 
 type ListThreadsForUserRow struct {
 	ID              uuid.UUID  `json:"id"`
-	UserID          uuid.UUID  `json:"user_id"`
-	CoachID         uuid.UUID  `json:"coach_id"`
+	UserID          *uuid.UUID `json:"user_id"`
+	CoachID         *uuid.UUID `json:"coach_id"`
 	SessionID       *uuid.UUID `json:"session_id"`
 	Status          string     `json:"status"`
 	CreatedAt       time.Time  `json:"created_at"`
@@ -274,7 +408,7 @@ type ListThreadsForUserRow struct {
 	CounterpartName string     `json:"counterpart_name"`
 }
 
-func (q *Queries) ListThreadsForUser(ctx context.Context, userID uuid.UUID) ([]ListThreadsForUserRow, error) {
+func (q *Queries) ListThreadsForUser(ctx context.Context, userID *uuid.UUID) ([]ListThreadsForUserRow, error) {
 	rows, err := q.db.Query(ctx, listThreadsForUser, userID)
 	if err != nil {
 		return nil, err

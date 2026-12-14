@@ -69,6 +69,13 @@ func (s *stubStore) SetCrewStatus(_ context.Context, arg db.SetCrewStatusParams)
 	s.statusSets = append(s.statusSets, arg.Status)
 	return db.Crew{ID: arg.ID, Status: arg.Status}, nil
 }
+func (s *stubStore) GetActiveCrewThreadForCrew(context.Context, *uuid.UUID) (db.ChatThread, error) {
+	return db.ChatThread{}, pgx.ErrNoRows
+}
+func (s *stubStore) CreateCrewChatThread(_ context.Context, crewID *uuid.UUID) (db.ChatThread, error) {
+	return db.ChatThread{ID: uuid.New(), Kind: "crew", CrewID: crewID, Status: "active"}, nil
+}
+func (s *stubStore) CloseCrewChatThreads(context.Context, *uuid.UUID) error { return nil }
 
 func crewRow(id uuid.UUID, crewStatus, memberStatus string) db.ListCrewsForUserRow {
 	return db.ListCrewsForUserRow{ID: id, Status: crewStatus, MemberStatus: memberStatus, CreatedAt: time.Now()}

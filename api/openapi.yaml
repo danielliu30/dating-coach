@@ -1661,11 +1661,13 @@ components:
 
     ChatThread:
       type: object
-      required: [id, user_id, coach_id, status]
+      required: [id, kind, status]
       properties:
         id: { type: string, format: uuid }
-        user_id: { type: string, format: uuid }
-        coach_id: { type: string, format: uuid }
+        kind: { type: string, enum: [dm, crew] }
+        user_id: { type: string, format: uuid, description: DM threads only; absent on crew threads. }
+        coach_id: { type: string, format: uuid, description: DM threads only; absent on crew threads. }
+        crew_id: { type: string, format: uuid, description: Crew threads only. }
         session_id: { type: string, format: uuid }
         counterpart_name: { type: string }
         status: { type: string, enum: [active, closed] }
