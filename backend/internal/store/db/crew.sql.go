@@ -154,6 +154,30 @@ func (q *Queries) GetCrewMembership(ctx context.Context, arg GetCrewMembershipPa
 	return i, err
 }
 
+const hasRecentDeclinedCrewInvite = `-- name: HasRecentDeclinedCrewInvite :one
+SELECT EXISTS (
+    SELECT 1 FROM crew_members m
+    JOIN crews c ON c.id = m.crew_id
+    WHERE m.user_id = $1 AND m.status = 'declined'
+      AND m.invited_at > now() - make_interval(days => $2::int)
+)
+`
+
+type HasRecentDeclinedCrewInviteParams struct {
+	UserID       uuid.UUID `json:"user_id"`
+	CooldownDays int32     `json:"cooldown_days"`
+}
+
+// A user who declined an invite inside the cooldown window is not
+// re-matched; invited_at is the decline timestamp's only proxy (the row's
+// status flips without a separate declined_at).
+func (q *Queries) HasRecentDeclinedCrewInvite(ctx context.Context, arg HasRecentDeclinedCrewInviteParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasRecentDeclinedCrewInvite, arg.UserID, arg.CooldownDays)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const leaveCrew = `-- name: LeaveCrew :one
 UPDATE crew_members SET status = 'left'
 WHERE crew_id = $1 AND user_id = $2 AND status IN ('invited', 'active')
